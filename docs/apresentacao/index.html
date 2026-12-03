@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cult of the Sphere — Pitch Deck &amp; GDD Executivo (v0.16.0)</title>
+  <style>
+    @font-face {
+      font-family: 'Cult Pixel';
+      src: url('assets/vt323.ttf') format('truetype');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      --void: #0c0a08;
+      --void-deep: #060504;
+      --plate: #120f0c;
+      --plate-raised: #1a1511;
+      --plate-glass: rgba(16, 13, 10, 0.92);
+      --line: rgba(201, 154, 78, 0.38);
+      --line-strong: rgba(201, 154, 78, 0.82);
+      --line-faint: rgba(236, 226, 200, 0.11);
+      --bone: #ece2c8;
+      --bone-dim: #c6baa3;
+      --bone-mute: #978b77;
+      --gold: #c99a4e;
+      --gold-light: #f6dc9a;
+      --gold-dark: #7c5a2c;
+      --gold-wash: rgba(201, 154, 78, 0.13);
+      --astral: #a99be0;
+      --astral-light: #cfc6f7;
+      --astral-wash: rgba(169, 155, 224, 0.13);
+      --ember: #e08a52;
+      --ember-wash: rgba(224, 138, 82, 0.14);
+      --danger: #d4654f;
+      --danger-wash: rgba(212, 101, 79, 0.14);
+      --parry: #5dc98a;
+      --parry-wash: rgba(93, 201, 138, 0.13);
+
+      --font-display: 'Cult Pixel', monospace;
+      --font-serif: Georgia, 'Times New Roman', serif;
+      --font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --font-mono: ui-monospace, 'Cascadia Mono', 'Segoe UI Mono', monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--void-deep);
+      color: var(--bone);
+      font-family: var(--font-ui);
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* ================= STAGE & SCALING ================= */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 45%, #16110c 0%, #070605 78%);
+    }
+
+    #deck-stage {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      transform-origin: center center;
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(201, 154, 78, 0.24);
+      background: var(--void);
+      overflow: hidden;
+    }
+
+    /* ================= INDIVIDUAL SLIDE ================= */
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 1280px;
+      height: 720px;
+      padding: 40px 52px 54px;
+      display: flex;
+      flex-direction: column;
+      background:
+        radial-gradient(ellipse at 50% 0%, rgba(201, 154, 78, 0.08), transparent 58%),
+        radial-gradient(circle at 82% 88%, rgba(169, 155, 224, 0.06), transparent 46%),
+        var(--void);
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.32s ease, transform 0.32s ease;
+      transform: translateY(8px);
+      overflow: hidden;
+    }
+
+    .slide.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .slide::before {
+      content: '';
+      position: absolute;
+      inset: 14px;
+      border: 1px solid rgba(201, 154, 78, 0.24);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .slide::after {
+      content: '';
+      position: absolute;
+      inset: 19px;
+      border: 1px solid rgba(201, 154, 78, 0.10);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .bg-celestial {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0.28;
+    }
+
+    .slide-inner {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+
+    /* ================= HEADER & FOOTER ================= */
+    .slide-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 10px;
+      margin-bottom: 22px;
+      gap: 20px;
+    }
+
+    .kicker {
+      font-family: var(--font-ui);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      text-transform: uppercase;
+      color: var(--gold);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .kicker .dot {
+      width: 6px;
+      height: 6px;
+      background: var(--gold);
+      transform: rotate(45deg);
+      display: inline-block;
+    }
+
+    .slide-title {
+      font-family: var(--font-display);
+      font-size: 42px;
+      font-weight: 400;
+      line-height: 1.0;
+      color: var(--gold-light);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .slide-subtitle {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 15.5px;
+      color: var(--bone-dim);
+      text-align: right;
+      max-width: 430px;
+      line-height: 1.32;
+    }
+
+    .slide-footer {
+      position: absolute;
+      left: 52px;
+      right: 52px;
+      bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--bone-mute);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .slide-footer strong {
+      color: var(--gold);
+      font-weight: 600;
+    }
+
+    /* ================= COMPONENTS ================= */
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border: 1px solid var(--line);
+      background: rgba(201, 154, 78, 0.08);
+      color: var(--gold-light);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+    }
+
+    .pill.astral { border-color: rgba(169, 155, 224, 0.45); background: var(--astral-wash); color: var(--astral-light); }
+    .pill.ember  { border-color: rgba(224, 138, 82, 0.45); background: var(--ember-wash); color: #f4b284; }
+    .pill.danger { border-color: rgba(212, 101, 79, 0.5);  background: var(--danger-wash); color: #f39582; }
+    .pill.parry  { border-color: rgba(93, 201, 138, 0.48); background: var(--parry-wash); color: #8ee5b1; }
+
+    .panel {
+      background: var(--plate-glass);
+      border: 1px solid var(--line);
+      box-shadow: inset 0 0 0 3px var(--plate), inset 0 0 0 4px rgba(201, 154, 78, 0.12);
+      padding: 18px 20px;
+    }
+
+    .panel.astral {
+      border-color: rgba(169, 155, 224, 0.46);
+      box-shadow: inset 0 0 0 3px var(--plate), inset 0 0 0 4px rgba(169, 155, 224, 0.12);
+    }
+
+    .panel.danger {
+      border-color: rgba(212, 101, 79, 0.55);
+      box-shadow: inset 0 0 0 3px var(--plate), inset 0 0 0 4px rgba(212, 101, 79, 0.12);
+    }
+
+    .panel-title {
+      font-family: var(--font-display);
+      font-size: 25px;
+      letter-spacing: 0.8px;
+      color: var(--gold-light);
+      text-transform: uppercase;
+      margin-bottom: 6px;
+      line-height: 1.05;
+    }
+
+    .panel.astral .panel-title { color: var(--astral-light); }
+    .panel.danger .panel-title { color: #f39582; }
+
+    .panel p, .panel li {
+      font-size: 14.5px;
+      line-height: 1.48;
+      color: var(--bone-dim);
+    }
+
+    .panel strong { color: var(--bone); font-weight: 600; }
+
+    /* Framed Game Screenshots */
+    .shot-frame {
+      position: relative;
+      border: 1px solid var(--line-strong);
+      background: #060504;
+      padding: 5px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(201, 154, 78, 0.15);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .shot-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .shot-frame.fit-16-9 {
+      aspect-ratio: 16 / 9;
+      width: 100%;
+      height: auto;
+      align-self: center;
+      background: #0a0907;
+    }
+
+    .shot-frame.fit-16-9 img {
+      object-fit: contain;
+    }
+
+    .shot-caption {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      background: rgba(10, 8, 6, 0.90);
+      border: 1px solid var(--line);
+      padding: 4px 10px;
+      font-size: 11px;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--gold-light);
+      backdrop-filter: blur(4px);
+    }
+
+    .pixel-art {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+    }
+
+    /* ================= LAYOUT GRIDS ================= */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 22px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .grid-left-wide {
+      display: grid;
+      grid-template-columns: 1.42fr 1fr;
+      gap: 24px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    /* ================= SLIDE 1: COVER ================= */
+    .cover-wrap {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      align-items: center;
+      gap: 36px;
+      height: 100%;
+      padding: 12px 10px 24px;
+    }
+
+    .cover-title {
+      font-family: var(--font-display);
+      font-size: 88px;
+      line-height: 0.92;
+      color: var(--gold-light);
+      letter-spacing: 3px;
+      margin: 12px 0 16px;
+      text-shadow: 0 6px 28px rgba(201, 154, 78, 0.25);
+    }
+
+    .cover-quote {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 22px;
+      color: var(--bone);
+      line-height: 1.35;
+      border-left: 3px solid var(--gold);
+      padding-left: 16px;
+      margin-bottom: 18px;
+    }
+
+    .cover-pitch {
+      font-size: 16.5px;
+      line-height: 1.55;
+      color: var(--bone-dim);
+      margin-bottom: 26px;
+      max-width: 580px;
+    }
+
+    .cover-visual {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+    }
+
+    .cover-halo {
+      position: relative;
+      width: 440px;
+      height: 440px;
+      border-radius: 50%;
+      border: 1px solid rgba(201, 154, 78, 0.42);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle, rgba(201, 154, 78, 0.16) 0%, rgba(12, 10, 8, 0.2) 55%, transparent 72%);
+      box-shadow: 0 0 80px rgba(201, 154, 78, 0.14);
+    }
+
+    .cover-halo::before {
+      content: '';
+      position: absolute;
+      inset: -18px;
+      border-radius: 50%;
+      border: 1px dashed rgba(201, 154, 78, 0.28);
+      animation: slowSpin 65s linear infinite;
+    }
+
+    .cover-halo::after {
+      content: '';
+      position: absolute;
+      inset: 22px;
+      border-radius: 50%;
+      border: 1px solid rgba(169, 155, 224, 0.26);
+    }
+
+    .cover-sphere-img {
+      width: 345px;
+      height: 345px;
+      object-fit: contain;
+      mix-blend-mode: screen;
+      border-radius: 50%;
+    }
+
+    @keyframes slowSpin {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+
+    .meta-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+    }
+
+    .meta-box {
+      border: 1px solid var(--line);
+      background: rgba(20, 16, 12, 0.88);
+      padding: 10px 12px;
+    }
+
+    .meta-box .lbl {
+      font-size: 10px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--bone-mute);
+      margin-bottom: 3px;
+    }
+
+    .meta-box .val {
+      font-family: var(--font-display);
+      font-size: 22px;
+      color: var(--gold-light);
+      line-height: 1.05;
+    }
+
+    /* ================= SLIDE 3: SEALS & LOOP ================= */
+    .seals-track {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .seal-card {
+      background: var(--plate-glass);
+      border: 1px solid var(--line);
+      padding: 18px 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .seal-card.final {
+      border-color: rgba(169, 155, 224, 0.65);
+      background: linear-gradient(180deg, rgba(169, 155, 224, 0.12), rgba(16, 13, 10, 0.95));
+    }
+
+    .seal-step {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--gold);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+    }
+
+    .seal-card.final .seal-step { color: var(--astral-light); }
+
+    .seal-name {
+      font-family: var(--font-display);
+      font-size: 28px;
+      color: var(--gold-light);
+      line-height: 1.02;
+    }
+
+    .seal-card.final .seal-name { color: var(--astral-light); }
+
+    .seal-cost {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 3px 9px;
+      border: 1px solid var(--line);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--gold-light);
+      background: rgba(201, 154, 78, 0.1);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .seal-card.final .seal-cost {
+      border-color: rgba(169, 155, 224, 0.5);
+      color: var(--astral-light);
+      background: var(--astral-wash);
+    }
+
+    .seal-desc {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--bone-dim);
+      margin-top: 2px;
+    }
+
+    .loop-ribbon {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 12px;
+      align-items: stretch;
+    }
+
+    .loop-node {
+      background: var(--plate-raised);
+      border: 1px solid var(--line);
+      padding: 15px 12px;
+      text-align: center;
+      position: relative;
+    }
+
+    .loop-node::after {
+      content: '→';
+      position: absolute;
+      right: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--gold);
+      font-size: 16px;
+      font-weight: 700;
+      z-index: 3;
+      background: var(--void);
+      padding: 0 3px;
+    }
+
+    .loop-node:last-child::after {
+      content: '↺';
+      right: 8px;
+      top: 8px;
+      transform: none;
+      background: transparent;
+      font-size: 14px;
+      color: var(--astral);
+    }
+
+    .loop-node .n-title {
+      font-family: var(--font-display);
+      font-size: 24px;
+      color: var(--gold-light);
+      margin-bottom: 4px;
+    }
+
+    .loop-node .n-sub {
+      font-size: 13px;
+      color: var(--bone-dim);
+      line-height: 1.35;
+    }
+
+    /* ================= SLIDE 4: AVATAR STRIP ================= */
+    .avatar-strip {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    .avatar-stage {
+      background: var(--plate-glass);
+      border: 1px solid var(--line);
+      padding: 12px 8px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .avatar-stage.solar {
+      border-color: var(--line-strong);
+      background: linear-gradient(180deg, rgba(246, 220, 154, 0.14), rgba(16, 13, 10, 0.96));
+    }
+
+    .avatar-stage img {
+      width: 72px;
+      height: 72px;
+      object-fit: contain;
+      margin-bottom: 2px;
+    }
+
+    .avatar-stage .st-num {
+      font-size: 10px;
+      letter-spacing: 1.2px;
+      color: var(--bone-mute);
+      text-transform: uppercase;
+    }
+
+    .avatar-stage .st-name {
+      font-family: var(--font-display);
+      font-size: 21px;
+      color: var(--gold-light);
+      line-height: 1;
+    }
+
+    .avatar-stage .st-mult {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--ember);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= SLIDE 6: BOSS ROSTER ================= */
+    .boss-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      flex: 1;
+      margin-bottom: 16px;
+    }
+
+    .boss-card {
+      background: var(--plate-glass);
+      border: 1px solid var(--line);
+      padding: 16px 16px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .boss-card.chaos {
+      border-color: rgba(169, 155, 224, 0.65);
+      background: linear-gradient(180deg, rgba(169, 155, 224, 0.11), rgba(14, 11, 10, 0.96));
+    }
+
+    .boss-sprite-wrap {
+      width: 116px;
+      height: 116px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 8px;
+      background: radial-gradient(circle, rgba(201, 154, 78, 0.14), transparent 70%);
+    }
+
+    .boss-card.chaos .boss-sprite-wrap {
+      background: radial-gradient(circle, rgba(169, 155, 224, 0.2), transparent 70%);
+    }
+
+    .boss-sprite-wrap img {
+      max-width: 112px;
+      max-height: 112px;
+      object-fit: contain;
+    }
+
+    .boss-myth {
+      font-size: 10.5px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--gold);
+    }
+
+    .boss-name {
+      font-family: var(--font-display);
+      font-size: 30px;
+      color: var(--gold-light);
+      line-height: 1.02;
+      margin-bottom: 8px;
+    }
+
+    .boss-mech {
+      font-size: 13.5px;
+      line-height: 1.42;
+      color: var(--bone-dim);
+      border-top: 1px dashed var(--line);
+      padding-top: 10px;
+      width: 100%;
+      margin-bottom: 12px;
+    }
+
+    .boss-reward {
+      margin-top: auto;
+      width: 100%;
+      padding: 6px 8px;
+      background: rgba(201, 154, 78, 0.09);
+      border: 1px solid rgba(201, 154, 78, 0.3);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--gold-light);
+    }
+
+    /* ================= SLIDE 9: CLOSING KPIs ================= */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      width: 100%;
+      max-width: 1040px;
+    }
+
+    .kpi-card {
+      background: var(--plate-glass);
+      border: 1px solid var(--line);
+      padding: 13px 14px;
+      text-align: center;
+    }
+
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: 38px;
+      line-height: 0.95;
+      color: var(--gold-light);
+      margin-bottom: 3px;
+    }
+
+    .kpi-val.astral { color: var(--astral-light); }
+    .kpi-val.ember  { color: var(--ember); }
+    .kpi-val.parry  { color: var(--parry); }
+
+    .kpi-lbl {
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      color: var(--bone);
+      margin-bottom: 2px;
+    }
+
+    .kpi-sub {
+      font-size: 11.5px;
+      color: var(--bone-mute);
+    }
+
+    /* ================= CONTROLS BAR ================= */
+    #controls {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: rgba(14, 11, 8, 0.92);
+      border: 1px solid var(--line-strong);
+      padding: 6px 14px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(8px);
+    }
+
+    #controls button {
+      background: var(--plate-raised);
+      border: 1px solid var(--line);
+      color: var(--gold-light);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    #controls button:hover {
+      background: #292119;
+      border-color: var(--gold-light);
+    }
+
+    #slide-counter {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--gold-light);
+      min-width: 62px;
+      text-align: center;
+    }
+
+    #progress-bar {
+      width: 140px;
+      height: 4px;
+      background: rgba(236, 226, 200, 0.12);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    #progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--gold), var(--gold-light));
+      transition: width 0.25s ease;
+    }
+
+    /* ================= OVERVIEW MODAL ================= */
+    #overview-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(6, 5, 4, 0.95);
+      display: none;
+      flex-direction: column;
+      padding: 28px 40px;
+      overflow-y: auto;
+    }
+
+    #overview-modal.open { display: flex; }
+
+    .overview-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 20px;
+    }
+
+    .overview-head h2 {
+      font-family: var(--font-display);
+      font-size: 32px;
+      color: var(--gold-light);
+      letter-spacing: 1px;
+    }
+
+    .overview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .ov-item {
+      background: var(--plate);
+      border: 1px solid var(--line);
+      padding: 16px 18px;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .ov-item:hover, .ov-item.current {
+      border-color: var(--gold-light);
+      background: var(--gold-wash);
+    }
+
+    .ov-item .ov-num { font-family: var(--font-mono); font-size: 11px; color: var(--gold); margin-bottom: 4px; }
+    .ov-item .ov-title { font-family: var(--font-display); font-size: 24px; color: var(--bone); line-height: 1.05; margin-bottom: 4px; }
+    .ov-item .ov-kicker { font-size: 12px; color: var(--bone-mute); }
+
+    /* ================= PRINT / PDF EXPORT ================= */
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    @media print {
+      html, body {
+        width: 1280px !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: var(--void) !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #controls, #overview-modal { display: none !important; }
+      #viewport { position: static !important; display: block !important; background: none !important; }
+      #deck-stage { width: 1280px !important; height: auto !important; transform: none !important; box-shadow: none !important; overflow: visible !important; }
+      .slide {
+        position: relative !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        transform: none !important;
+        page-break-after: always !important;
+        break-after: page !important;
+      }
+      .slide:last-child { page-break-after: auto !important; break-after: auto !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="viewport">
+    <main id="deck-stage" aria-label="Apresentação Cult of the Sphere">
+
+      <!-- =========================================================
+           SLIDE 01 · CAPA & GANCHO COMERCIAL
+           ========================================================= -->
+      <section class="slide active" data-title="Cult of the Sphere" data-kicker="Pitch Deck & GDD Executivo">
+        <svg class="bg-celestial" viewBox="0 0 1280 720" fill="none">
+          <circle cx="940" cy="360" r="320" stroke="#c99a4e" stroke-width="0.7" stroke-dasharray="3 6" />
+          <circle cx="940" cy="360" r="460" stroke="#c99a4e" stroke-width="0.5" />
+          <line x1="0" y1="360" x2="1280" y2="360" stroke="#c99a4e" stroke-width="0.4" stroke-dasharray="4 8" />
+          <line x1="940" y1="0" x2="940" y2="720" stroke="#c99a4e" stroke-width="0.4" stroke-dasharray="4 8" />
+        </svg>
+        <div class="slide-inner">
+          <div class="cover-wrap">
+            <div>
+              <div class="kicker"><span class="dot"></span> Pitch Deck &amp; GDD Executivo · v0.16.0</div>
+              <h1 class="cover-title">CULT OF<br />THE SPHERE</h1>
+              <p class="cover-quote">“Quanto vale um deus… quando ninguém se lembra dele?”</p>
+              <p class="cover-pitch">
+                Um <strong>idle incremental autoral com combate de aparo</strong> e estética de gravura hermética renascentista.
+                Comece com <strong>1 de Fé</strong>, erga seu culto em um tabuleiro astronômico vivo e sobreviva ao momento em que o
+                <strong>Demiurgo invade a própria HUD</strong>.
+              </p>
+              <div class="meta-strip">
+                <div class="meta-box">
+                  <div class="lbl">Gênero</div>
+                  <div class="val">Idle + Parry</div>
+                </div>
+                <div class="meta-box">
+                  <div class="lbl">Plataforma</div>
+                  <div class="val">Web &amp; Mobile</div>
+                </div>
+                <div class="meta-box">
+                  <div class="lbl">Campanha</div>
+                  <div class="val">8h – 13h</div>
+                </div>
+                <div class="meta-box">
+                  <div class="lbl">Status</div>
+                  <div class="val">Jogável · Fim</div>
+                </div>
+              </div>
+            </div>
+            <div class="cover-visual">
+              <div class="cover-halo">
+                <img class="cover-sphere-img" src="assets/sphere-plenitude.png" alt="Esfera Armilar em Plenitude" />
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Apresentação Comercial &amp; GDD</span>
+          <span>01 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 02 · CONCEITO & O SANTUÁRIO ESPACIAL
+           ========================================================= -->
+      <section class="slide" data-title="Visão & Santuário Vivo" data-kicker="Conceito & Diferenciais">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 01 · Conceito &amp; Interface</div>
+              <h2 class="slide-title">Um Santuário Vivo — Não uma Planilha</h2>
+            </div>
+            <div class="slide-subtitle">Cada sistema é um altar orbitando a Esfera em um mapa estelar interativo.</div>
+          </div>
+
+          <div class="grid-left-wide" style="grid-template-columns: 1.62fr 0.88fr; align-items: center;">
+            <div class="shot-frame fit-16-9">
+              <img src="screenshots/02-santuario-tabuleiro.png" alt="Tabuleiro Espacial completo em zoom afastado" />
+              <div class="shot-caption">Captura Real (v0.16.0) · 6 Altares Modulares em Tabuleiro com Pan &amp; Zoom</div>
+            </div>
+
+            <div class="stack" style="gap: 16px;">
+              <div class="panel">
+                <div class="panel-title">Fantasia Divina</div>
+                <p>Você é <strong>a Esfera</strong> — transforme atenção em devoção, devoção em escala exponencial e conhecimento em permanência.</p>
+              </div>
+              <div class="panel">
+                <div class="panel-title">UI como Mundo</div>
+                <p>Arraste altares, dê zoom livre e assista à câmera recuar a interface automaticamente durante os duelos.</p>
+              </div>
+              <div class="panel astral">
+                <div class="panel-title">Arte que Para o Scroll</div>
+                <p>Gravuras herméticas do séc. XVI + pixel art direto no navegador (Desktop e Mobile), com <strong>Vigília offline de 24h</strong>.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Visão &amp; Santuário Espacial</span>
+          <span>02 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 03 · CORE LOOP & OS 4 SELOS (GDD)
+           ========================================================= -->
+      <section class="slide" data-title="Core Loop & Os 4 Selos" data-kicker="Progressão · GDD">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 02 · Arquitetura de Progressão</div>
+              <h2 class="slide-title">Core Loop &amp; A Jornada dos 4 Selos</h2>
+            </div>
+            <div class="slide-subtitle">Cada camada surge no momento exato em que a anterior satura.</div>
+          </div>
+
+          <div class="seals-track">
+            <div class="seal-card">
+              <div class="seal-step">Selo I · Corpo</div>
+              <div class="seal-name">Encarnação</div>
+              <div class="seal-cost">200 Fé</div>
+              <div class="seal-desc">Manifesta o <strong>Avatar</strong>, acende o <strong>Fervor</strong> e libera a <strong>Bênção 2×</strong>.</div>
+            </div>
+            <div class="seal-card">
+              <div class="seal-step">Selo II · Liturgia</div>
+              <div class="seal-name">Fervor Sagrado</div>
+              <div class="seal-cost">5.000 Fé</div>
+              <div class="seal-desc">Desbloqueia os <strong>6 Ritos</strong> exponenciais que conectam Fé, cliques e Fiéis.</div>
+            </div>
+            <div class="seal-card">
+              <div class="seal-step">Selo III · Espólio</div>
+              <div class="seal-name">Relíquias Divinas</div>
+              <div class="seal-cost">25B Fé</div>
+              <div class="seal-desc">Libera <strong>Transmutação</strong> em Fragmentos para restaurar 6 artefatos mitológicos.</div>
+            </div>
+            <div class="seal-card final">
+              <div class="seal-step">Selo IV · Dissolução</div>
+              <div class="seal-name">Gnose &amp; Duelos</div>
+              <div class="seal-cost">1e15 Fé (limiar)</div>
+              <div class="seal-desc">Abre <strong>Ascensão</strong>, 18 nós permanentes, 4 Guardiões e a <strong>Invasão do Demiurgo</strong>.</div>
+            </div>
+          </div>
+
+          <div class="panel" style="padding: 18px 20px; margin-bottom: 18px;">
+            <div class="kicker" style="margin-bottom: 12px;"><span class="dot"></span> Ciclo Decisório</div>
+            <div class="loop-ribbon">
+              <div class="loop-node">
+                <div class="n-title">1. Gerar Fé</div>
+                <div class="n-sub">Esfera, Fiéis &amp; Milagres</div>
+              </div>
+              <div class="loop-node">
+                <div class="n-title">2. Evoluir</div>
+                <div class="n-sub">Avatar + Ritos de Fervor</div>
+              </div>
+              <div class="loop-node">
+                <div class="n-title">3. Transmutar</div>
+                <div class="n-sub">Fragmentos &amp; Relíquias</div>
+              </div>
+              <div class="loop-node">
+                <div class="n-title">4. Ascender</div>
+                <div class="n-sub">Gnose &amp; Automações</div>
+              </div>
+              <div class="loop-node">
+                <div class="n-title">5. Subjugar</div>
+                <div class="n-sub">Duelo de Aparo → Novo Tier</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel astral" style="padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; gap: 20px;">
+            <p><strong>Pilares de Design:</strong> Sistemas conectados · Permanência explícita · Ação que evolui em automação · Fórmulas transparentes.</p>
+            <span class="pill astral" style="white-space: nowrap;">Campanha Fechada · 8h–13h</span>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Core Loop &amp; Progressão</span>
+          <span>03 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 04 · A ESFERA, FIÉIS & ENCARNAÇÃO
+           ========================================================= -->
+      <section class="slide" data-title="Esfera, Fiéis & Encarnação" data-kicker="Mecânica Base & Avatar">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 03 · Devoção &amp; Manifestação</div>
+              <h2 class="slide-title">Esfera, Pátio dos Fiéis &amp; Encarnação</h2>
+            </div>
+            <div class="slide-subtitle">Do primeiro pulso solitário a centenas de devotos rezando em procissão.</div>
+          </div>
+
+          <div class="grid-left-wide" style="grid-template-columns: 1.05fr 1.35fr;">
+            <div class="shot-frame">
+              <img src="screenshots/03-fieis-patio.png" alt="Pátio dos Fiéis com pedidos de milagre e Esfera com satélite orbital" />
+              <div class="shot-caption">Pátio Vivo · Milagres [+] &amp; Satélite Kepleriano</div>
+            </div>
+
+            <div class="stack" style="gap: 16px;">
+              <div class="avatar-strip">
+                <div class="avatar-stage">
+                  <img class="pixel-art" src="assets/avatar-01.png" alt="Avatar Neófito" />
+                  <div class="st-num">Estágio I</div>
+                  <div class="st-name">Neófito</div>
+                  <div class="st-mult">1× Fervor</div>
+                </div>
+                <div class="avatar-stage">
+                  <img class="pixel-art" src="assets/avatar-02.png" alt="Avatar Consagrado" />
+                  <div class="st-num">Estágio II</div>
+                  <div class="st-name">Consagrado</div>
+                  <div class="st-mult">100× Fervor</div>
+                </div>
+                <div class="avatar-stage">
+                  <img class="pixel-art" src="assets/avatar-03.png" alt="Avatar Ancestral" />
+                  <div class="st-num">Estágio III</div>
+                  <div class="st-name">Ancestral</div>
+                  <div class="st-mult">10K× Fervor</div>
+                </div>
+                <div class="avatar-stage">
+                  <img class="pixel-art" src="assets/avatar-04.png" alt="Avatar do Eclipse" />
+                  <div class="st-num">Estágio IV</div>
+                  <div class="st-name">Eclipse</div>
+                  <div class="st-mult">1e8× Fervor</div>
+                </div>
+                <div class="avatar-stage solar">
+                  <img class="pixel-art" src="assets/avatar-05.png" alt="Avatar Solar" />
+                  <div class="st-num">Estágio V</div>
+                  <div class="st-name">Solar</div>
+                  <div class="st-mult">1e15× Fervor</div>
+                </div>
+              </div>
+
+              <div class="panel" style="flex: 1;">
+                <div class="panel-title">Pátio Vivo &amp; Milagres</div>
+                <p>Fiéis animados rezam em volta da Esfera enquanto o <strong>Satélite da Gnose</strong> orbita clicando continuamente. Pedidos de milagre <code>[+]</code> premiam atenção com rajadas imediatas de Fé/s.</p>
+              </div>
+
+              <div class="panel astral" style="flex: 1;">
+                <div class="panel-title">5 Formas do Divino &amp; Bênção 2×</div>
+                <p>Evoluir o Avatar transforma visualmente a Esfera, ativa a <strong>Bênção de 2× Fé/s</strong> (até 60s, ou perpétua na Gnose) e coloca seu Avatar liderando o círculo sagrado nos duelos.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Esfera, Fiéis &amp; Encarnação</span>
+          <span>04 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 05 · ECONOMIA: FERVOR, RELÍQUIAS & GNOSE
+           ========================================================= -->
+      <section class="slide" data-title="Fervor, Relíquias & Gnose" data-kicker="Economia & Meta-Progressão">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 04 · Economia &amp; Prestígio</div>
+              <h2 class="slide-title">Fervor, Relíquias &amp; Árvore da Gnose</h2>
+            </div>
+            <div class="slide-subtitle">Camadas interligadas onde gastar nunca pune o poder já conquistado.</div>
+          </div>
+
+          <div class="grid-left-wide" style="grid-template-columns: 1.18fr 1.22fr;">
+            <div class="shot-frame">
+              <img src="screenshots/06-camara-gnose.png" alt="Câmara da Gnose v0.16.0 com Tiers e nós assimilados" />
+              <div class="shot-caption">Câmara da Gnose (v0.16.0) · Ascensão, 4 Tiers &amp; 18 Nós</div>
+            </div>
+
+            <div class="stack" style="gap: 16px;">
+              <div class="panel" style="flex: 1;">
+                <div class="panel-title" style="color: var(--ember);">Fervor &amp; 6 Ritos Exponenciais</div>
+                <p>O <strong>pico de Fervor do ciclo</strong> multiplica sua Fé permanentemente — gastar Fervor nos 6 Ritos jamais reduz o bônus acumulado.</p>
+              </div>
+
+              <div class="panel" style="flex: 1;">
+                <div class="panel-title">6 Relíquias Mitológicas</div>
+                <p><strong>Transmutar</strong> converte Fé em Fragmentos sem perder Fiéis ou Ritos. Artefatos como <em>Cornucópia</em>, <em>Tocha</em> (níveis <code>∞</code>) e <em>Draupnir</em> aceleram cada ciclo.</p>
+              </div>
+
+              <div class="panel astral" style="flex: 1;">
+                <div class="panel-title">Ascensão &amp; 18 Nós Permanentes</div>
+                <p>A partir de <code>1e15 Fé</code>, dissolva o templo para colher <strong>Gnose</strong> (multiplicador eterno) e liberar <strong>4 Tiers de automações</strong> — cada Tier guardado por um chefe.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Economia &amp; Meta-Progressão</span>
+          <span>05 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 06 · OS 4 GUARDIÕES & SISTEMA DE COMBATE
+           ========================================================= -->
+      <section class="slide" data-title="Os 4 Guardiões" data-kicker="Boss Battles & Maldição">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 05 · Panteões Adversários</div>
+              <h2 class="slide-title">Quatro Guardiões. Quatro Aparos Únicos.</h2>
+            </div>
+            <div class="slide-subtitle">Cada Tier da Gnose é selado por um duelo em tempo real no Círculo Sagrado.</div>
+          </div>
+
+          <div class="boss-grid">
+            <div class="boss-card">
+              <div class="boss-sprite-wrap"><img class="pixel-art" src="assets/boss-anubis.png" alt="Anúbis" /></div>
+              <div class="boss-myth">Egito</div>
+              <div class="boss-name">Anúbis</div>
+              <div class="boss-mech"><strong>Balança de Maat:</strong> compare os dois pratos e clique no <strong>MAIOR peso</strong> sob pressão.</div>
+              <div class="boss-reward">Abre Tier II · 1,5×</div>
+            </div>
+
+            <div class="boss-card">
+              <div class="boss-sprite-wrap"><img class="pixel-art" src="assets/boss-hades.png" alt="Hades" /></div>
+              <div class="boss-myth">Grécia</div>
+              <div class="boss-name">Hades</div>
+              <div class="boss-mech"><strong>Grilhões:</strong> rompa correntes numeradas na ordem exata ou perca metade do dano.</div>
+              <div class="boss-reward">Abre Tier III · 1,5×</div>
+            </div>
+
+            <div class="boss-card">
+              <div class="boss-sprite-wrap"><img class="pixel-art" src="assets/boss-odin.png" alt="Odin" /></div>
+              <div class="boss-myth">Nórdico</div>
+              <div class="boss-name">Odin</div>
+              <div class="boss-mech"><strong>Corvo de Presságio:</strong> acerte o contorno retrátil exatamente na <strong>zona verde</strong>.</div>
+              <div class="boss-reward">Abre Tier IV · 1,5×</div>
+            </div>
+
+            <div class="boss-card chaos">
+              <div class="boss-sprite-wrap"><img class="pixel-art" src="assets/boss-caos.png" alt="Caos Primordial" /></div>
+              <div class="boss-myth" style="color: var(--astral-light);">Cosmogonia</div>
+              <div class="boss-name" style="color: var(--astral-light);">Caos</div>
+              <div class="boss-mech"><strong>Colapso Orbital:</strong> apare <strong>3 selos simultâneos</strong> em arco ao redor da Esfera.</div>
+              <div class="boss-reward" style="border-color: rgba(169,155,224,0.5); color: var(--astral-light);">10× · Libera Final</div>
+            </div>
+          </div>
+
+          <div class="panel danger" style="padding: 13px 20px; display: flex; justify-content: space-between; align-items: center; gap: 24px;">
+            <p><strong>Tríade de Combate:</strong> Atacar (clique/<code>Espaço</code>) · Aparar cartas orbitais · Milagre de Cura (+10 integridade). Derrotas aplicam <strong>Maldição (até 5/5)</strong> para jogadores hardcore.</p>
+            <span class="pill danger" style="white-space: nowrap;">Riposte Gnóstico</span>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Guardiões &amp; Combate</span>
+          <span>06 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 07 · DUELOS EM AÇÃO (CAPTURAS REAIS)
+           ========================================================= -->
+      <section class="slide" data-title="Duelos em Tempo Real" data-kicker="Gameplay de Combate">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 06 · Arena Viva</div>
+              <h2 class="slide-title">Combate de Aparo em Tempo Real</h2>
+            </div>
+            <div class="slide-subtitle">A interface recua e os Fiéis formam o círculo ritual ao redor da Esfera.</div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom: 16px; align-items: center;">
+            <div class="shot-frame fit-16-9">
+              <img src="screenshots/07-duelo-anubis.png" alt="Duelo real contra Anúbis com a Balança de Maat" />
+              <div class="shot-caption">Anúbis · Balança de Maat (55 vs 43 — Maior Peso)</div>
+            </div>
+            <div class="shot-frame fit-16-9">
+              <img src="screenshots/08-duelo-caos.png" alt="Duelo real contra Caos Primordial com 3 selos orbitais" />
+              <div class="shot-caption">Caos Primordial · 3 Selos Orbitais + Avatar Solar</div>
+            </div>
+          </div>
+
+          <div class="panel" style="padding: 15px 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px;">
+            <div>
+              <strong style="color: var(--gold-light); display: block; margin-bottom: 3px;">3 Fases Escalantes</strong>
+              <span style="font-size: 13.5px; color: var(--bone-dim); line-height: 1.4;">Ondas de choque em 60% e 25% de HP aceleram o ritmo e garantem milagre de cura.</span>
+            </div>
+            <div>
+              <strong style="color: var(--astral-light); display: block; margin-bottom: 3px;">Leitura Limpa sob Pressão</strong>
+              <span style="font-size: 13.5px; color: var(--bone-dim); line-height: 1.4;">Menus somem no duelo; cartões orbitam sem obstruir o alvo e mostram tempo estimado.</span>
+            </div>
+            <div>
+              <strong style="color: var(--parry); display: block; margin-bottom: 3px;">Relembrar &amp; Speedrun</strong>
+              <span style="font-size: 13.5px; color: var(--bone-dim); line-height: 1.4;">Rejogue qualquer Guardião para bater seu <strong>melhor tempo</strong> e purificar maldições.</span>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Combate em Ação</span>
+          <span>07 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 08 · O CLÍMAX: A INVASÃO DO DEMIURGO
+           ========================================================= -->
+      <section class="slide" data-title="A Invasão do Demiurgo" data-kicker="Clímax Quebra-Quarta-Parede">
+        <div class="slide-inner">
+          <div class="slide-top">
+            <div>
+              <div class="kicker"><span class="dot"></span> 07 · O Momento Assinatura</div>
+              <h2 class="slide-title">O Demiurgo Invade a Própria HUD</h2>
+            </div>
+            <div class="slide-subtitle">“Yaldabaoth abandona os céus e devora seus recursos no topo da tela.”</div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom: 16px; align-items: center;">
+            <div class="shot-frame fit-16-9" style="border-color: var(--danger);">
+              <img src="screenshots/09-demiurgo-invasao.png" alt="Demiurgo rastejando sobre o topo da HUD drenando Fervor" />
+              <div class="shot-caption" style="border-color: var(--danger); color: #f7a796;">Fase 1 · Invasão da Interface (Drenando Fervor)</div>
+            </div>
+            <div class="shot-frame fit-16-9" style="border-color: var(--parry);">
+              <img src="screenshots/10-demiurgo-ritual.png" alt="Duelo contra o Demiurgo com o mostrador do Ritual Sol e Lua" />
+              <div class="shot-caption" style="border-color: var(--parry); color: #9cecc0;">Fase 2 · Ritual Sol e Lua (Pêndulo de Precisão)</div>
+            </div>
+          </div>
+
+          <div class="panel danger" style="padding: 14px 20px; display: grid; grid-template-columns: 70px 1fr 1fr 1fr; gap: 18px; align-items: center;">
+            <img class="pixel-art" src="assets/boss-demiurgo.png" alt="Yaldabaoth" style="width: 66px; height: 66px; object-fit: contain;" />
+            <div>
+              <strong style="color: #f7a796; display: block; margin-bottom: 3px;">Invasão da Barra Superior</strong>
+              <span style="font-size: 13px; color: var(--bone-dim); line-height: 1.38;">Yaldabaoth marcha de Fé até Gnose drenando cada recurso. Se a Gnose zerar, derrota!</span>
+            </div>
+            <div>
+              <strong style="color: var(--parry); display: block; margin-bottom: 3px;">Ritual Sol &amp; Lua</strong>
+              <span style="font-size: 13px; color: var(--bone-dim); line-height: 1.38;">Acerte o pêndulo no <strong>centro verde</strong>: errar na Lua cura o chefe; no Sol fere a Esfera.</span>
+            </div>
+            <div>
+              <strong style="color: var(--gold-light); display: block; margin-bottom: 3px;">Cerimônia de Apoteose</strong>
+              <span style="font-size: 13px; color: var(--bone-dim); line-height: 1.38;">Vencê-lo dispara o final cinematográfico com o Avatar Solar e os 5 chefes curvando-se.</span>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Clímax: O Falso Criador</span>
+          <span>08 / 09</span>
+        </div>
+      </section>
+
+      <!-- =========================================================
+           SLIDE 09 · PRONTO PARA ESCALAR · INICIE SEU CULTO
+           ========================================================= -->
+      <section class="slide" data-title="Pronto para Lançar" data-kicker="Métricas & Chamada Comercial">
+        <svg class="bg-celestial" viewBox="0 0 1280 720" fill="none">
+          <circle cx="640" cy="340" r="240" stroke="#c99a4e" stroke-width="0.7" />
+          <circle cx="640" cy="340" r="360" stroke="#c99a4e" stroke-width="0.5" stroke-dasharray="4 8" />
+          <circle cx="640" cy="340" r="480" stroke="#a99be0" stroke-width="0.4" stroke-dasharray="2 8" />
+        </svg>
+        <div class="slide-inner" style="align-items: center; justify-content: center; text-align: center; gap: 16px; padding-bottom: 14px;">
+          <div style="display: flex; align-items: center; gap: 26px;">
+            <img class="pixel-art" src="assets/avatar-05.png" alt="Avatar Solar" style="width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 0 16px rgba(246, 220, 154, 0.35));" />
+            <div style="width: 146px; height: 146px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(201,154,78,0.18) 0%, transparent 72%);">
+              <img src="assets/sphere-plenitude.png" alt="Esfera em Plenitude" style="width: 136px; height: 136px; object-fit: contain; mix-blend-mode: screen; border-radius: 50%;" />
+            </div>
+            <img class="pixel-art" src="assets/boss-demiurgo.png" alt="Demiurgo" style="width: 96px; height: 96px; object-fit: contain; filter: drop-shadow(0 0 14px rgba(169, 155, 224, 0.35));" />
+          </div>
+
+          <div>
+            <div class="kicker" style="justify-content: center;"><span class="dot"></span> Construído, Calibrado &amp; Pronto para Escalar</div>
+            <h2 style="font-family: var(--font-display); font-size: 58px; color: var(--gold-light); letter-spacing: 3px; line-height: 0.94; margin: 4px 0 8px;">INICIE SEU CULTO</h2>
+            <p style="font-family: var(--font-serif); font-style: italic; font-size: 18px; color: var(--bone);">
+              “O centro está em toda parte. A circunferência, em lugar nenhum.”
+            </p>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-val">v0.16</div>
+              <div class="kpi-lbl">Build Completa</div>
+              <div class="kpi-sub">Do 1º clique ao final</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val astral">18 + 5</div>
+              <div class="kpi-lbl">Nós &amp; Chefes</div>
+              <div class="kpi-sub">4 Guardiões + Demiurgo</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val ember">40</div>
+              <div class="kpi-lbl">Conquistas Úteis</div>
+              <div class="kpi-sub">+ Vigília offline 24h</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-val parry">6 / 6</div>
+              <div class="kpi-lbl">Seeds Validadas</div>
+              <div class="kpi-sub">8h–13h calibradas</div>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; width: 100%; max-width: 1040px; text-align: left;">
+            <div class="panel" style="padding: 14px 16px;">
+              <div class="panel-title" style="font-size: 21px;">Público Claro</div>
+              <p style="font-size: 13.5px;">Fãs de <em>DodecaDragons</em>, <em>Antimatter Dimensions</em> e estética dark-fantasy / ocultismo.</p>
+            </div>
+            <div class="panel astral" style="padding: 14px 16px;">
+              <div class="panel-title" style="font-size: 21px;">Gancho Viral 9:16</div>
+              <p style="font-size: 13.5px;">Pipeline de trailer pronto e o momento inesquecível do <strong>Demiurgo devorando a HUD</strong>.</p>
+            </div>
+            <div class="panel" style="padding: 14px 16px;">
+              <div class="panel-title" style="font-size: 21px;">Multi-Canal</div>
+              <p style="font-size: 13.5px;">Stack web pura (TS + Canvas): pronto para <strong>itch.io</strong>, portais Web, <strong>Steam</strong> e PWA Mobile.</p>
+            </div>
+          </div>
+        </div>
+        <div class="slide-footer">
+          <span><strong>Cult of the Sphere</strong> · Obrigado pela atenção</span>
+          <span>09 / 09</span>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Minimal floating navigation bar -->
+  <nav id="controls" aria-label="Navegação de slides">
+    <button id="btn-prev" title="Slide anterior (←)">◀</button>
+    <div id="progress-bar" title="Clique para saltar"><div id="progress-fill"></div></div>
+    <span id="slide-counter">01 / 09</span>
+    <button id="btn-next" title="Próximo slide (→ / Espaço)">▶</button>
+    <button id="btn-grid" title="Visão geral dos slides (G)">Grade</button>
+    <button id="btn-full" title="Tela cheia (F)">Tela Cheia</button>
+    <button id="btn-print" title="Imprimir ou Salvar em PDF">PDF</button>
+  </nav>
+
+  <!-- Slide overview grid -->
+  <div id="overview-modal" role="dialog" aria-label="Visão Geral dos Slides">
+    <div class="overview-head">
+      <h2>Índice · Cult of the Sphere (9 Slides)</h2>
+      <button id="btn-close-ov" style="background:#1a1511;border:1px solid #c99a4e;color:#f6dc9a;padding:6px 14px;cursor:pointer;font-weight:600;">Fechar (Esc)</button>
+    </div>
+    <div class="overview-grid" id="overview-grid"></div>
+  </div>
+
+  <script>
+    (() => {
+      const stage = document.getElementById('deck-stage');
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const counter = document.getElementById('slide-counter');
+      const progressFill = document.getElementById('progress-fill');
+      const progressBar = document.getElementById('progress-bar');
+      const overviewModal = document.getElementById('overview-modal');
+      const overviewGrid = document.getElementById('overview-grid');
+      let current = 0;
+
+      function fitStage() {
+        const vw = window.innerWidth;
+        const vh = window.innerHeight;
+        const scale = Math.min(vw / 1280, vh / 720);
+        stage.style.transform = `scale(${scale})`;
+      }
+
+      function showSlide(index) {
+        current = Math.max(0, Math.min(slides.length - 1, index));
+        slides.forEach((s, i) => s.classList.toggle('active', i === current));
+        const num = String(current + 1).padStart(2, '0');
+        const tot = String(slides.length).padStart(2, '0');
+        counter.textContent = `${num} / ${tot}`;
+        progressFill.style.width = `${((current + 1) / slides.length) * 100}%`;
+        history.replaceState(null, '', `#slide-${current + 1}`);
+        document.querySelectorAll('.ov-item').forEach((el, i) => el.classList.toggle('current', i === current));
+      }
+
+      slides.forEach((s, i) => {
+        const item = document.createElement('div');
+        item.className = 'ov-item';
+        item.innerHTML = `
+          <div class="ov-num">SLIDE ${String(i + 1).padStart(2, '0')}</div>
+          <div class="ov-title">${s.dataset.title || `Slide ${i + 1}`}</div>
+          <div class="ov-kicker">${s.dataset.kicker || ''}</div>
+        `;
+        item.addEventListener('click', () => {
+          showSlide(i);
+          overviewModal.classList.remove('open');
+        });
+        overviewGrid.appendChild(item);
+      });
+
+      document.getElementById('btn-prev').addEventListener('click', () => showSlide(current - 1));
+      document.getElementById('btn-next').addEventListener('click', () => showSlide(current + 1));
+      document.getElementById('btn-grid').addEventListener('click', () => overviewModal.classList.toggle('open'));
+      document.getElementById('btn-close-ov').addEventListener('click', () => overviewModal.classList.remove('open'));
+      document.getElementById('btn-print').addEventListener('click', () => window.print());
+      document.getElementById('btn-full').addEventListener('click', () => {
+        if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+        else document.exitFullscreen?.();
+      });
+
+      progressBar.addEventListener('click', (e) => {
+        const rect = progressBar.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        showSlide(Math.round(ratio * (slides.length - 1)));
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { overviewModal.classList.remove('open'); return; }
+        if (e.key === 'g' || e.key === 'G') { overviewModal.classList.toggle('open'); return; }
+        if (e.key === 'f' || e.key === 'F') {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+          else document.exitFullscreen?.();
+          return;
+        }
+        if (overviewModal.classList.contains('open')) return;
+        if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); showSlide(current + 1); }
+        else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); showSlide(current - 1); }
+        else if (e.key === 'Home') showSlide(0);
+        else if (e.key === 'End') showSlide(slides.length - 1);
+      });
+
+      let touchX = null;
+      window.addEventListener('touchstart', (e) => { touchX = e.touches[0]?.clientX ?? null; }, { passive: true });
+      window.addEventListener('touchend', (e) => {
+        if (touchX === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchX) - touchX;
+        touchX = null;
+        if (Math.abs(dx) > 45) showSlide(current + (dx < 0 ? 1 : -1));
+      }, { passive: true });
+
+      window.addEventListener('resize', fitStage);
+      fitStage();
+
+      const hashMatch = location.hash.match(/slide-(\d+)/);
+      showSlide(hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0);
+    })();
+  </script>
+</body>
+</html>
