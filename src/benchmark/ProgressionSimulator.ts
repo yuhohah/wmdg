@@ -6,7 +6,8 @@ import type { SaveData } from '../systems/saveSystem.js';
 import { GameStateManager } from '../core/GameState.js';
 import { INCARNATION_STAGES, BLESSING_SECONDS_PER_PRESS } from '../config/incarnation.js';
 import { GNOSE_UPGRADES } from '../config/gnose.js';
-import { COMBAT_BOSSES, GNOSE_BOSSES } from '../config/bosses.js';
+import { BOSS_DEFENSE_READINESS_THRESHOLD, COMBAT_BOSSES, GNOSE_BOSSES } from '../config/bosses.js';
+import { calculateCultReadiness } from '../systems/bossCombat.js';
 import { PLAYER_BEHAVIORS, createSeededRandom, describeBehavior, manualBlessingAllowed, manualSphereAllowed, routineClicksAvailable, VisitSchedule } from './behavior.js';
 import { CampaignMetrics } from './CampaignMetrics.js';
 import { ProgressTracker } from './ProgressTracker.js';
@@ -82,8 +83,6 @@ class Simulation {
   private lastBossMiracleWilling = false;
   private readonly riftPlans = new Map<string, RiftPlan>();
   private readonly seenSpecialWaves = new Map<string, number>();
-  private readonly bossFailuresThisCycle = new Map<string, number>();
-  private readonly bossLossReadiness = new Map<string, number>();
   private miraclesSpawned = 0;
   private miraclesCaught = 0;
   private clicks = 0;
@@ -116,21 +115,6 @@ class Simulation {
       this.processionSec = 0;
       this.riftPlans.clear();
       this.metrics.finishCombat(this.time + this.tickOffset, result.victory ? 'won' : 'lost', Boolean(result.cursePurified));
-      if (result.victory) {
-        this.bossLossReadiness.delete(result.boss.id);
-        this.bossFailuresThisCycle.delete(result.boss.id);
-      } else if (!result.isRematch && result.boss.id !== 'boss_demiurge') {
-        const failures = (this.bossFailuresThisCycle.get(result.boss.id) ?? 0) + 1;
-        this.bossFailuresThisCycle.set(result.boss.id, failures);
-        const readiness = this.game.getBossCombatBreakdown(result.boss.id).cultReadiness;
-        if (result.boss.id === 'boss_anubis') {
-          if (this.game.totalGnoseEarned > 0 || failures >= 2) {
-            this.bossLossReadiness.set(result.boss.id, Math.min(1.25, Math.max(0.85, readiness + (failures >= 3 ? 0.08 : 0))));
-          }
-        } else if (failures >= 2) {
-          this.bossLossReadiness.set(result.boss.id, Math.min(1.45, readiness + 0.08));
-        }
-      }
     };
     this.recordMilestones();
   }
@@ -139,7 +123,12 @@ class Simulation {
     let previousProgress = this.signature();
     while (this.time + EPSILON < this.horizon && !this.completed() && !(this.options.stopAfterUpgrade && this.game.hasGnoseUpgrade(this.options.stopAfterUpgrade))) {
       // Every elapsed interval advances the same state, including visits and reaction delays.
-      const dt = Math.min(this.step, this.horizon - this.time, this.visits.nextTransitionSec - this.time);
+      const holdForDying = this.visits.present && this.game.demiurge.phase === 'dying';
+      const dt = Math.min(
+        this.step,
+        this.horizon - this.time,
+        holdForDying ? Infinity : Math.max(0, this.visits.nextTransitionSec - this.time)
+      );
       if (dt > EPSILON) {
         if (this.visits.present && this.game.activeBossBattle?.combatStarted === false) {
           this.processionSec = Math.max(0, this.processionSec - dt);
@@ -183,7 +172,10 @@ class Simulation {
         if (!this.absenceCredit) this.updateMiracle(dt);
         this.game.checkAchievements();
       }
-      const transition = this.visits.update(this.time);
+      const transition =
+        (this.visits.present && this.game.demiurge.phase === 'dying') || this.completed()
+          ? null
+          : this.visits.update(this.time);
       if (transition) {
         if (transition === 'arrive') this.creditAbsence();
         else {
@@ -265,7 +257,7 @@ class Simulation {
       bottleneckNotes: [
         absenceMode !== 'visible' ? `Ausência real via ${absenceMode}, com teto de 24 h e sem ações manuais.` : 'Jogo aberto e visível: a produção continua durante a ausência do jogador; combates recuam ao sair.',
         describeBehavior(this.archetype),
-        'Gnose prioriza nós de produção primeiro e segura a run apenas se o próximo marco/ponto de Gnose ou upgrade da Encarnação estiver a menos de 10 min. Não é uma prova de estratégia ótima.',
+        'Por padrão, Gnose prioriza nós de produção. A política padrão prioriza a Ascensão quando rende prontidão suficiente para o próximo Guardião elegível.',
         ...(this.blockedReason ? [this.blockedReason] : !completed ? [`Campanha não concluída no limite de ${formatDuration(this.horizon)}.`] : []),
       ],
     };
@@ -437,7 +429,7 @@ class Simulation {
 
   private interact(): void {
     const g = this.game;
-    if (g.activeBossBattle?.combatStarted === false || g.demiurge.phase === 'approaching') return;
+    if (g.activeBossBattle?.combatStarted === false || g.demiurge.phase === 'approaching' || g.demiurge.phase === 'dying') return;
     if (!g.activeBossBattle && ['announced', 'walking', 'draining'].includes(g.demiurge.phase)) {
       if (this.time + EPSILON < this.nextInteraction) return;
       if (g.getBossCurseStacks() >= this.behavior.cursePurifyThreshold && this.canStartFightNow()) {
@@ -617,10 +609,7 @@ class Simulation {
       if (g.gnoseResets === 0) g.confirmGnoseReset = false;
       this.metrics.beforeReset(this.time, g);
       const result = g.performGnoseReset();
-      if (result.success) {
-        this.gnoseResets++;
-        this.bossFailuresThisCycle.clear();
-      }
+      if (result.success) this.gnoseResets++;
       return result.success;
     };
     if (this.awaitingConfirmation) return decision('gnose-confirm', 'gnose_confirm', ascend);
@@ -636,6 +625,18 @@ class Simulation {
     const buyFollower = () => g.isConvertMaxUnlocked() ? g.buyMaxFollowers().success : g.buyOneFollower();
     if (g.getTotalFollowersCount() === 0 && g.faithPoints >= g.getItemCost(follower)) {
       return decision('bootstrap', 'follower', buyFollower);
+    }
+    const canStartFight = this.canStartFightNow();
+    if (canStartFight && g.getBossCurseStacks() >= this.behavior.cursePurifyThreshold) {
+      const cleanseBoss = g.getBossCurseCleanseBoss();
+      if (cleanseBoss && g.canChallengeBoss(cleanseBoss.id, { isRematch: true }) && this.isCultBuiltForFight(cleanseBoss.id)) {
+        return decision(cleanseBoss.id, 'challenge', () => this.startCombatWithProcession(cleanseBoss.id, true));
+      }
+    }
+    const nextGuardian = GNOSE_BOSSES.find(b => g.canChallengeBoss(b.id));
+    const guardianReady = nextGuardian !== undefined && g.getBossCombatBreakdown(nextGuardian.id).canWithstandBoss;
+    if (guardianReady && canStartFight && g.bossCurseTimerSec === 0) {
+      return decision(nextGuardian.id, 'challenge', () => this.startCombatWithProcession(nextGuardian.id, false));
     }
     const purchasePriority = this.options.purchasePriority ?? 'production';
     const eligibleGnose = GNOSE_UPGRADES.filter(u => !g.hasGnoseUpgrade(u.id)
@@ -673,23 +674,6 @@ class Simulation {
     if (incarnation && g.isIncarnationUnlocked() && g.canAccessIncarnationStage(incarnation.stage) && g.faithPoints >= g.getIncarnationStageCost(incarnation)) {
       return decision(`incarnation-${incarnation.stage}`, 'incarnation', () => g.upgradeIncarnation());
     }
-    const canStartFight = this.canStartFightNow();
-    if (canStartFight && g.getBossCurseStacks() >= this.behavior.cursePurifyThreshold) {
-      const cleanseBoss = g.getBossCurseCleanseBoss();
-      if (cleanseBoss && g.canChallengeBoss(cleanseBoss.id, { isRematch: true }) && this.isCultBuiltForFight(cleanseBoss.id)) {
-        return decision(cleanseBoss.id, 'challenge', () => this.startCombatWithProcession(cleanseBoss.id, true));
-      }
-    }
-    const boss = canStartFight
-      ? GNOSE_BOSSES.find(b => {
-          if (!g.canChallengeBoss(b.id) || !this.isCultBuiltForFight(b.id)) return false;
-          const breakdown = g.getBossCombatBreakdown(b.id);
-          return breakdown.cultReadiness >= (this.bossLossReadiness.get(b.id) ?? 0);
-        })
-      : undefined;
-    if (boss && g.bossCurseTimerSec === 0) {
-      return decision(boss.id, 'challenge', () => this.startCombatWithProcession(boss.id, false));
-    }
     const routineDuty = Number.isFinite(this.behavior.routineBurstEverySec) && this.behavior.routineBurstEverySec > 0
       ? Math.min(1, Math.max(0, this.behavior.routineBurstDurationSec / this.behavior.routineBurstEverySec))
       : (this.behavior.routineBurstDurationSec > 0 ? 1 : 0);
@@ -699,16 +683,9 @@ class Simulation {
     const passiveRelics = g.getAutoRelicsFraction() > 0 || draupnirLevel > 0;
     const gnoseToGet = g.getGnoseToGet();
     const gnoseExp = g.getGnoseGainExponent();
-    // With all available tiers bought (or Tier I still sealed), readiness can
-    // only improve through lifetime Gnose. Do not wait for production to fix it.
-    const needsGuardianGnose = !nextGnose && GNOSE_BOSSES.some(b => {
-      if (!g.canChallengeBoss(b.id)) return false;
-      const readiness = g.getBossCombatBreakdown(b.id);
-      const needsSuddenDeathDefense = b.id === 'boss_anubis' && !readiness.canWithstandBoss && !this.isCultBuiltForFight(b.id);
-      return (!readiness.canWithstandBoss && b.id !== 'boss_anubis')
-        || needsSuddenDeathDefense
-        || readiness.cultReadiness < (this.bossLossReadiness.get(b.id) ?? 0);
-    });
+    const needsGuardianGnose = nextGuardian !== undefined && !guardianReady;
+    const ascensionReachesGuardianReadiness = needsGuardianGnose
+      && calculateCultReadiness(nextGuardian, g.totalGnoseEarned + gnoseToGet) >= BOSS_DEFENSE_READINESS_THRESHOLD;
     let affordableCount = 0;
     let remainingPool = g.gnosePoints + gnoseToGet;
     let nextUnboughtUpgrade: typeof orderedGnose[number] | undefined = orderedGnose[0];
@@ -740,7 +717,9 @@ class Simulation {
         const waitForStep = affordableCount === 0 && nextGnoseStepEtaSec < STALL_ASCENSION_ETA_SEC;
         const waitForMilestone = etaToNextGnoseMilestoneSec < STALL_ASCENSION_ETA_SEC;
         const waitForIncarnation = incarnationEtaSec < STALL_ASCENSION_ETA_SEC;
-        shouldAscend = !waitForStep && !waitForMilestone && !waitForIncarnation;
+        // Once an Ascension reaches the Guardian's readiness target, waiting
+        // for another increment in Gnose can delay the next tier indefinitely.
+        shouldAscend = ascensionReachesGuardianReadiness || (!waitForStep && !waitForMilestone && !waitForIncarnation);
       } else {
         shouldAscend = gnoseToGet >= desiredGnose;
       }
@@ -763,8 +742,17 @@ class Simulation {
         || (passiveRelics && gnoseToGet >= 1)
       ))
       : (fps > 0 && (ascensionTarget - g.faithPoints) / fps < 180);
-    const relic = g.isRelicsUnlocked() && !(g.hasGnoseUpgrade('gn_ritual_relic_automation') && g.autoRelicUpgradesEnabled) ? g.relicUpgrades.find(r => r.level < g.getRelicMaxLevel(r) && g.relicPoints >= g.getRelicUpgradeCost(r)) : undefined;
-    if (relic) return decision(relic.id, 'relic', () => g.bulkRelicsEnabled && g.hasGnoseUpgrade('gn_memoria_selos') ? g.buyMaxRelicUpgrade(relic) > 0 : g.buyRelicUpgrade(relic));
+    const canBuyRelicsManually = g.isRelicsUnlocked()
+      && !(g.hasGnoseUpgrade('gn_ritual_relic_automation') && g.autoRelicUpgradesEnabled);
+    if (canBuyRelicsManually) {
+      const phoenix = this.options.relicPurchasePriority === 'phoenix'
+        ? g.relicUpgrades.find(r => r.id === 'relic_phoenix' && r.level === 0)
+        : undefined;
+      const relic = phoenix ?? g.relicUpgrades.find(r => r.level < g.getRelicMaxLevel(r) && g.relicPoints >= g.getRelicUpgradeCost(r));
+      if (relic && g.relicPoints >= g.getRelicUpgradeCost(relic)) {
+        return decision(relic.id, 'relic', () => g.bulkRelicsEnabled && g.hasGnoseUpgrade('gn_memoria_selos') ? g.buyMaxRelicUpgrade(relic) > 0 : g.buyRelicUpgrade(relic));
+      }
+    }
     if (g.isFervorUpgradesUnlocked() && !(g.hasGnoseUpgrade('gn_ritual_relic_automation') && g.autoFervorEnabled)) {
       const clickRelevant = manualSphereAllowed(this.behavior, this.time) || g.getSphereAutoclickProgress() !== null;
       const fervorSortCost = (u: typeof g.fervorUpgrades[number]) => g.getFervorUpgradeCost(u) * (u.id === 'fu_click' && !clickRelevant ? 10 : 1);

@@ -21,6 +21,7 @@ export interface GnoseTabOptions {
   onUpgradePurchased?: (upg: GnoseUpgrade) => void;
   onBossDefeated?: () => void;
   onBattleCamera?: (target: BattleCameraTarget, elapsedSec: number) => void;
+  onPreferenceChanged?: () => void;
 }
 
 function joinList(items: string[]): string {
@@ -153,11 +154,13 @@ export class GnoseTab {
 
     this.confirmToggleEl?.addEventListener('change', () => {
       this.options.gameState.confirmGnoseReset = !!this.confirmToggleEl?.checked;
+      this.options.onPreferenceChanged?.();
     });
 
     this.skipProcessionToggleEl?.addEventListener('change', () => {
       this.options.gameState.skipBossProcession = !!this.skipProcessionToggleEl?.checked;
       events.emit(GameEvents.STATE_CHANGED);
+      this.options.onPreferenceChanged?.();
     });
   }
 

@@ -21,6 +21,15 @@ export function buildOfflineNotice(
   };
 }
 
+export function buildDemiurgePausedNotice(elapsedSec: number): { title: string; desc: string } | undefined {
+  if (!Number.isFinite(elapsedSec) || elapsedSec < MIN_OFFLINE_NOTICE_SEC) return undefined;
+  const timeStr = elapsedSec >= 3600 ? `${formatFixed(elapsedSec / 3600, 1)}h` : `${Math.floor(elapsedSec / 60)}m`;
+  return {
+    title: `VIGÍLIA SUSPENSA (${timeStr})`,
+    desc: 'A presença do Demiurgo manteve o tempo e os recursos do culto congelados durante sua ausência.'
+  };
+}
+
 /** One owner advances a wall-clock cursor. Saving the resulting state persists the credit. */
 export class ElapsedTimeCredit {
   constructor(private creditedThroughMs: number) {}

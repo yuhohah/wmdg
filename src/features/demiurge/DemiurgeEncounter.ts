@@ -8,6 +8,7 @@ import {
   loadBossSprites,
 } from '../gnose/battle/BossSprites.js';
 import type { GameStateManager } from '../../core/GameState.js';
+import { events, GameEvents } from '../../core/EventBus.js';
 import type { AudioManager } from '../../systems/audio.js';
 import {
   DEMIURGE_LABELS,
@@ -24,6 +25,7 @@ import './demiurge.css';
 const WALK_DURATION_SEC = 2;
 const DRAIN_DURATION_SEC = 4;
 const APPROACH_DURATION_SEC = 2.75;
+const DYING_DURATION_SEC = 1.7;
 
 interface EssencePalette {
   primary: string;
@@ -100,6 +102,7 @@ export class DemiurgeEncounter {
   private walkStart = { x: -220, y: 64 };
   private approachOrigin?: ApproachOrigin;
   private playedImpactSound = false;
+  private playedDyingSound = false;
   private trailHistory: Array<{ x: number; y: number; w: number; h: number }> = [];
 
   // Cached DOM references & dirty-checked state to avoid 10Hz/60Hz reflow storms
@@ -300,8 +303,10 @@ export class DemiurgeEncounter {
       }
     }
 
+    const prevPhase = this.phase;
     if (this.phase !== d.phase) {
       this.phase = d.phase;
+      if (d.phase !== 'dying') this.playedDyingSound = false;
       this.save();
     }
 
@@ -319,11 +324,18 @@ export class DemiurgeEncounter {
 
     this.syncHudCorruption();
 
-    if (activeWalkOrDrain || d.phase === 'approaching') {
+    if (activeWalkOrDrain || d.phase === 'approaching' || d.phase === 'dying') {
       loadBossSprites('boss_demiurge');
       this.ensureVisualLoop();
     } else {
       this.hideVisuals(blocked);
+    }
+
+    if (prevPhase === 'dying' && d.phase === 'defeated') {
+      events.emit(GameEvents.STATE_CHANGED);
+      if (this.hasBlockingModal() && !this.challengeButton.hidden) {
+        this.challengeButton.hidden = true;
+      }
     }
 
     if (d.phase === 'lost' && !this.lossDialog && !blocked) this.showLoss();
@@ -343,7 +355,7 @@ export class DemiurgeEncounter {
       const active =
         this.ready() &&
         document.visibilityState !== 'hidden' &&
-        (d.phase === 'walking' || d.phase === 'draining' || d.phase === 'approaching');
+        (d.phase === 'walking' || d.phase === 'draining' || d.phase === 'approaching' || d.phase === 'dying');
       if (!active) {
         this.hideVisuals();
         return;
@@ -387,7 +399,11 @@ export class DemiurgeEncounter {
 
   private syncHudCorruption(): void {
     const d = this.gs.demiurge;
-    const defeated = this.gs.isBossDefeated('boss_demiurge') || d.phase === 'defeated' || d.phase === 'dormant';
+    const defeated =
+      this.gs.isBossDefeated('boss_demiurge') ||
+      d.phase === 'defeated' ||
+      d.phase === 'dying' ||
+      d.phase === 'dormant';
     if (defeated) {
       if (this.hudClean) return;
       for (let i = 0; i < DEMIURGE_RESOURCES.length; i++) {
@@ -452,7 +468,7 @@ export class DemiurgeEncounter {
         const baseW = window.innerWidth <= 860 ? 144 : 176;
         const baseH = window.innerWidth <= 860 ? 108 : 132;
         const perch = this.computePerch(anchors[d.target], baseW, baseH);
-        if (!this.hasVisualPos || (d.target === 0 && prevPhase !== 'walking' && prevPhase !== 'draining')) {
+        if (!this.hasVisualPos || (prevPhase !== 'walking' && prevPhase !== 'draining')) {
           this.walkStart = { x: -baseW - 36, y: perch.y - 6 };
           this.visualX = this.walkStart.x;
           this.visualY = this.walkStart.y;
@@ -465,6 +481,11 @@ export class DemiurgeEncounter {
         }
       } else if (d.phase === 'draining') {
         this.audio?.playTone(152 + d.target * 20, 'sine', 0.13);
+      } else if (d.phase === 'dying') {
+        if (!this.playedDyingSound) {
+          this.playedDyingSound = true;
+          this.audio?.playTone(220, 'triangle', 0.28);
+        }
       }
       return;
     }
@@ -479,7 +500,9 @@ export class DemiurgeEncounter {
         ? WALK_DURATION_SEC
         : d.phase === 'draining'
           ? DRAIN_DURATION_SEC
-          : APPROACH_DURATION_SEC;
+          : d.phase === 'dying'
+            ? DYING_DURATION_SEC
+            : APPROACH_DURATION_SEC;
     const extrap = blocked ? 0 : Math.min(0.11, Math.max(0, (nowMs - this.lastServerStampMs) / 1000));
     this.smoothElapsed = Math.min(maxDur, Math.max(this.smoothElapsed, d.elapsed + extrap));
   }
@@ -541,7 +564,7 @@ export class DemiurgeEncounter {
 
   private renderFrame(dt: number, blocked = this.hasBlockingModal()): void {
     const d = this.gs.demiurge;
-    if (!(d.phase === 'walking' || d.phase === 'draining' || d.phase === 'approaching')) {
+    if (!(d.phase === 'walking' || d.phase === 'draining' || d.phase === 'approaching' || d.phase === 'dying')) {
       this.hideVisuals(blocked);
       return;
     }
@@ -561,6 +584,10 @@ export class DemiurgeEncounter {
 
     let sheet: HTMLImageElement | null = null;
     let frame = 0;
+    let spriteAlpha = 1;
+    let dyingOverlay:
+      | { cx: number; cy: number; sphereX: number; sphereY: number; worldScale: number; u: number }
+      | null = null;
 
     if (d.phase === 'walking') {
       const u = Math.max(0, Math.min(1, this.smoothElapsed / WALK_DURATION_SEC));
@@ -612,6 +639,8 @@ export class DemiurgeEncounter {
 
       const drainRatio = Math.max(0, Math.min(1, this.smoothElapsed / DRAIN_DURATION_SEC));
       const remainingPct = Math.round((1 - drainRatio) * 100);
+      const remainingSec = Math.max(0, DRAIN_DURATION_SEC - this.smoothElapsed);
+      const remainingSecStr = `${remainingSec.toFixed(1).replace('.', ',')}s`;
       const palette = ESSENCE_PALETTES[d.target] ?? ESSENCE_PALETTES[0];
 
       const orbNormX = this.facing === 1 ? 0.74 : 0.26;
@@ -637,16 +666,21 @@ export class DemiurgeEncounter {
 
       const curseStacks = this.gs.getBossCurseStacks();
       const curseTag = curseStacks > 0 ? ` · Maldição ${curseStacks}/5` : '';
-      this.updateStatusBanner(
-        `Demiurgo · Drenando ${DEMIURGE_LABELS[d.target]} (${remainingPct}%)${curseTag}`,
-        d.target === 4
-          ? 'PERIGO FINAL: se a Gnose zerar, o culto se apaga! Clique nele agora!'
-          : curseStacks >= 5
-            ? 'Clique no Demiurgo para detê-lo (HITKILL se errar aparo — ou purifique na Gnose)'
-            : 'Clique no Demiurgo para detê-lo e levá-lo à Esfera',
-        1 - drainRatio,
-        palette.primary
-      );
+      const isGnoseTarget = d.target === 4;
+      const gnoseEmpty = isGnoseTarget && this.gs.gnosePoints <= 0;
+      const drainTitle = isGnoseTarget
+        ? gnoseEmpty
+          ? `Demiurgo · Apagando a Gnose (${remainingSecStr})${curseTag}`
+          : `Demiurgo · Drenando ${DEMIURGE_LABELS[d.target]} (${remainingPct}% · ${remainingSecStr})${curseTag}`
+        : `Demiurgo · Drenando ${DEMIURGE_LABELS[d.target]} (${remainingPct}%)${curseTag}`;
+      const drainSub = isGnoseTarget
+        ? gnoseEmpty
+          ? `PERIGO FINAL: Gnose zerada — ${remainingSecStr} até o fim do culto! Clique nele agora!`
+          : `PERIGO FINAL: ${remainingSecStr} até a Gnose zerar e o culto se apagar! Clique nele agora!`
+        : curseStacks >= 5
+          ? 'Clique no Demiurgo para detê-lo (HITKILL se errar aparo — ou purifique na Gnose)'
+          : 'Clique no Demiurgo para detê-lo e levá-lo à Esfera';
+      this.updateStatusBanner(drainTitle, drainSub, 1 - drainRatio, palette.primary);
     } else if (d.phase === 'approaching') {
       if (!blocked && dt > 0) {
         this.frameArena(
@@ -803,6 +837,76 @@ export class DemiurgeEncounter {
           '#c084fc'
         );
       }
+    } else if (d.phase === 'dying') {
+      if (!blocked && dt > 0) {
+        this.frameArena(
+          {
+            x: (BOSS_COMBAT_SPOT.x + BOSS_SPHERE_CENTER.x) * 0.5,
+            y: BOSS_SPHERE_CENTER.y - 16,
+            width: 1060,
+            height: 700,
+          },
+          dt
+        );
+      }
+
+      const world = this.getWorldEl();
+      const worldRect = world?.getBoundingClientRect();
+      const worldScale =
+        world && worldRect && world.offsetWidth > 0 ? worldRect.width / world.offsetWidth : 0.75;
+      const endW = 320 * worldScale;
+      const endH = 240 * worldScale;
+      const endX = worldRect
+        ? worldRect.left + (BOSS_COMBAT_SPOT.x - 158) * worldScale
+        : window.innerWidth * 0.34 - endW * 0.5;
+      const endY = worldRect
+        ? worldRect.top + (BOSS_COMBAT_SPOT.y - 215) * worldScale
+        : window.innerHeight * 0.52 - endH * 0.5;
+      const sphereX = worldRect
+        ? worldRect.left + BOSS_SPHERE_CENTER.x * worldScale
+        : window.innerWidth * 0.62;
+      const sphereY = worldRect
+        ? worldRect.top + BOSS_SPHERE_CENTER.y * worldScale
+        : window.innerHeight * 0.52;
+
+      this.facing = 1;
+      this.visualW = endW;
+      this.visualH = endH;
+      this.visualX = endX;
+      this.visualY = endY;
+      this.hasVisualPos = true;
+
+      const u = Math.max(0, Math.min(1, this.smoothElapsed / DYING_DURATION_SEC));
+      const fadeT = Math.max(0, Math.min(1, (u - 0.42) / 0.58));
+      const smoothFade = fadeT * fadeT * (3 - 2 * fadeT);
+      spriteAlpha = 1 - smoothFade;
+
+      const defeatSheet = sprites?.defeat;
+      const reverenceSheet = sprites?.reverence;
+      if (defeatSheet?.complete && defeatSheet.naturalWidth > 0) {
+        sheet = defeatSheet;
+        const total = bossSheetFrameCount(defeatSheet);
+        frame = Math.min(total - 1, Math.floor(u * total));
+      } else if (reverenceSheet?.complete && reverenceSheet.naturalWidth > 0) {
+        sheet = reverenceSheet;
+        const total = bossSheetFrameCount(reverenceSheet);
+        frame = Math.min(total - 1, Math.floor(u * total));
+      } else {
+        sheet = sprites?.idle ?? null;
+        frame = 0;
+      }
+
+      const cx = endX + endW * 0.5;
+      const cy = endY + endH * 0.54;
+      this.drawDemiurgeDissolutionBack(ctx, cx, cy, endW, endH, u, spriteAlpha, reducedMotion);
+      dyingOverlay = { cx, cy, sphereX, sphereY, worldScale, u };
+
+      this.updateStatusBanner(
+        'O Demiurgo foi subjugado!',
+        'A sombra do falso criador se dissolve perante a luz da Esfera…',
+        1 - u,
+        '#ddc99a'
+      );
     }
 
     // Fallback to idle.png if chosen sheet is still decoding
@@ -815,15 +919,29 @@ export class DemiurgeEncounter {
       }
     }
 
-    this.drawDemiurgeSprite(ctx, sheet, frame);
+    this.drawDemiurgeSprite(ctx, sheet, frame, spriteAlpha);
+    if (dyingOverlay) {
+      this.drawDemiurgeDissolutionFront(
+        ctx,
+        dyingOverlay.cx,
+        dyingOverlay.cy,
+        dyingOverlay.sphereX,
+        dyingOverlay.sphereY,
+        dyingOverlay.worldScale,
+        dyingOverlay.u,
+        reducedMotion
+      );
+    }
     this.syncActorHitbox(d.phase);
   }
 
   private drawDemiurgeSprite(
     ctx: CanvasRenderingContext2D,
     sheet: HTMLImageElement | null,
-    frame: number
+    frame: number,
+    alpha = 1
   ): void {
+    if (alpha <= 0.001) return;
     const x = this.visualX;
     const y = this.visualY;
     const w = this.visualW;
@@ -831,6 +949,7 @@ export class DemiurgeEncounter {
 
     // Grounded serpentine shadow beneath coils
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
     ctx.ellipse(x + w * 0.5, y + h * 0.94, w * 0.27, h * 0.085, 0, 0, Math.PI * 2);
@@ -1063,18 +1182,149 @@ export class DemiurgeEncounter {
     ctx.restore();
   }
 
+  private drawDemiurgeDissolutionBack(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    u: number,
+    spriteAlpha: number,
+    reducedMotion: boolean
+  ): void {
+    const rise = Math.min(1, u / 0.25);
+    const envelope = Math.sin(Math.max(0, Math.min(1, u)) * Math.PI);
+    const auraAlpha = reducedMotion ? spriteAlpha * 0.42 : rise * (0.24 + 0.42 * envelope);
+    if (auraAlpha <= 0.004) return;
+
+    const baseR = Math.max(w, h);
+    const auraR = baseR * (reducedMotion ? 0.56 : 0.48 + u * 0.24);
+
+    ctx.save();
+    const grad = ctx.createRadialGradient(cx, cy, baseR * 0.06, cx, cy, auraR);
+    grad.addColorStop(0, `rgba(246, 220, 154, ${(auraAlpha * 0.7).toFixed(3)})`);
+    grad.addColorStop(0.46, `rgba(192, 132, 252, ${(auraAlpha * 0.42).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(18, 13, 24, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!reducedMotion && envelope > 0.01) {
+      const outerR = baseR * (0.32 + u * 0.17);
+      ctx.strokeStyle = `rgba(221, 201, 154, ${(envelope * 0.58).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -u * 42;
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const innerR = baseR * (0.21 + u * 0.12);
+      ctx.strokeStyle = `rgba(233, 213, 255, ${(envelope * 0.44).toFixed(3)})`;
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([4, 5]);
+      ctx.lineDashOffset = u * 28;
+      ctx.beginPath();
+      ctx.arc(cx, cy, innerR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+
+  private drawDemiurgeDissolutionFront(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    sphereX: number,
+    sphereY: number,
+    worldScale: number,
+    u: number,
+    reducedMotion: boolean
+  ): void {
+    if (reducedMotion) return;
+    const clampedU = Math.max(0, Math.min(1, u));
+    const env = Math.sin(clampedU * Math.PI);
+    if (env <= 0.005) return;
+
+    const c1x = cx + (sphereX - cx) * 0.28;
+    const c1y = Math.min(cy, sphereY) - 72 * worldScale;
+    const c2x = cx + (sphereX - cx) * 0.72;
+    const c2y = Math.min(cy, sphereY) - 48 * worldScale;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = `rgba(246, 220, 154, ${(env * 0.3).toFixed(3)})`;
+    ctx.lineWidth = Math.max(2, 4 * worldScale);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.bezierCurveTo(c1x, c1y, c2x, c2y, sphereX, sphereY);
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(233, 213, 255, ${(env * 0.42).toFixed(3)})`;
+    ctx.lineWidth = Math.max(1.1, 1.8 * worldScale);
+    ctx.setLineDash([6, 6]);
+    ctx.lineDashOffset = -clampedU * 64;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.bezierCurveTo(c1x, c1y, c2x, c2y, sphereX, sphereY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const moteCount = 16;
+    const scaleClamped = Math.max(0.7, worldScale);
+    for (let i = 0; i < moteCount; i++) {
+      const delay = (i / moteCount) * 0.42;
+      const raw = (clampedU - delay) / 0.58;
+      if (raw <= 0 || raw >= 1) continue;
+      const s = raw * raw * (3 - 2 * raw);
+      const spreadX = Math.sin(i * 2.39996) * 26 * worldScale * (1 - s);
+      const liftY = Math.cos(i * 1.7) * 20 * worldScale * (1 - s);
+      const mx = cubicBezier(cx, c1x, c2x, sphereX, s) + spreadX;
+      const my = cubicBezier(cy, c1y, c2y, sphereY, s) + liftY;
+      const radius = (2.1 + (i % 3) * 0.85) * scaleClamped * (1 - s * 0.35);
+      const moteAlpha = Math.sin(raw * Math.PI) * (i % 2 === 0 ? 0.88 : 0.72);
+
+      ctx.fillStyle = i % 3 === 0 ? '#f6dc9a' : i % 3 === 1 ? '#e9d5ff' : '#f2e8cf';
+      ctx.globalAlpha = moteAlpha;
+      ctx.beginPath();
+      ctx.arc(mx, my, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (clampedU > 0.22) {
+      const recvEnv = Math.sin(Math.min(1, (clampedU - 0.22) / 0.78) * Math.PI);
+      const recvR = (62 + recvEnv * 28) * worldScale;
+      const recvGrad = ctx.createRadialGradient(sphereX, sphereY, 8 * worldScale, sphereX, sphereY, recvR);
+      recvGrad.addColorStop(0, `rgba(246, 220, 154, ${(recvEnv * 0.36).toFixed(3)})`);
+      recvGrad.addColorStop(0.55, `rgba(192, 132, 252, ${(recvEnv * 0.22).toFixed(3)})`);
+      recvGrad.addColorStop(1, 'rgba(246, 220, 154, 0)');
+      ctx.fillStyle = recvGrad;
+      ctx.beginPath();
+      ctx.arc(sphereX, sphereY, recvR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   private syncActorHitbox(phase: string): void {
     const interactive = phase === 'walking' || phase === 'draining';
-    if (this.actor.hidden) this.actor.hidden = false;
+    const isApproachingLike = phase === 'approaching' || phase === 'dying';
     if (this.actor.disabled !== !interactive) this.actor.disabled = !interactive;
-    const isApproaching = phase === 'approaching';
-    if (this.actor.classList.contains('is-approaching') !== isApproaching) {
-      this.actor.classList.toggle('is-approaching', isApproaching);
+    if (this.actor.classList.contains('is-approaching') !== isApproachingLike) {
+      this.actor.classList.toggle('is-approaching', isApproachingLike);
     }
     const isDraining = phase === 'draining';
     if (this.actor.classList.contains('is-draining') !== isDraining) {
       this.actor.classList.toggle('is-draining', isDraining);
     }
+    if (phase === 'dying') {
+      if (!this.actor.hidden) this.actor.hidden = true;
+      return;
+    }
+    if (this.actor.hidden) this.actor.hidden = false;
 
     const padX = this.visualW * 0.1;
     const padTop = this.visualH * 0.04;
@@ -1133,11 +1383,34 @@ export class DemiurgeEncounter {
     dialog.className = 'cult-dialog';
     dialog.setAttribute('aria-labelledby', 'demiurge-loss-title');
     dialog.innerHTML =
-      '<h2 id="demiurge-loss-title">O Demiurgo consumiu a Gnose</h2><p>Você perdeu o jogo. A última centelha do culto se apagou.</p><div class="cult-dialog-actions"><button type="button" data-export>Exportar progresso</button><button type="button" data-restart>Reiniciar o culto</button></div>';
+      '<h2 id="demiurge-loss-title">O Demiurgo consumiu a Gnose</h2>' +
+      '<p>Você perdeu o jogo. A última centelha do culto se apagou.</p>' +
+      '<p class="cult-dialog-feedback" role="status" aria-live="polite"></p>' +
+      '<div class="cult-dialog-actions"><button type="button" data-export>Exportar progresso</button><button type="button" data-restart>Reiniciar o culto</button></div>';
     dialog.addEventListener('cancel', (e) => e.preventDefault());
-    dialog
-      .querySelector('[data-export]')!
-      .addEventListener('click', () => SaveSystem.exportSave(this.gs.buildSaveData()));
+
+    const feedbackEl = dialog.querySelector<HTMLParagraphElement>('.cult-dialog-feedback')!;
+    const exportBtn = dialog.querySelector<HTMLButtonElement>('[data-export]')!;
+    let exporting = false;
+
+    exportBtn.addEventListener('click', () => {
+      if (exporting) return;
+      exporting = true;
+      exportBtn.disabled = true;
+      void this.exportLossSave(dialog, exportBtn, feedbackEl).finally(() => {
+        exporting = false;
+        exportBtn.disabled = false;
+        if (
+          dialog.open &&
+          (!document.activeElement ||
+            document.activeElement === document.body ||
+            document.activeElement === dialog)
+        ) {
+          exportBtn.focus({ preventScroll: true });
+        }
+      });
+    });
+
     dialog.querySelector('[data-restart]')!.addEventListener('click', () => {
       void this.restart();
     });
@@ -1145,4 +1418,94 @@ export class DemiurgeEncounter {
     dialog.showModal();
     this.save();
   }
+
+  private async exportLossSave(
+    dialog: HTMLDialogElement,
+    exportBtn: HTMLButtonElement,
+    feedbackEl: HTMLParagraphElement
+  ): Promise<void> {
+    feedbackEl.classList.remove('is-error');
+    let saveStr: string;
+    try {
+      saveStr = SaveSystem.exportSave(this.gs.buildSaveData());
+    } catch {
+      feedbackEl.classList.add('is-error');
+      feedbackEl.textContent = 'Não foi possível gerar o código de progresso. Tente novamente.';
+      return;
+    }
+
+    const clipboardPromise = navigator.clipboard?.writeText
+      ? navigator.clipboard.writeText(saveStr).then(
+          () => true,
+          () => false
+        )
+      : null;
+
+    const downloaded = this.downloadSaveFile(dialog, saveStr, 'cult-of-the-sphere-save.txt');
+    const copied =
+      (clipboardPromise ? await clipboardPromise : false) ||
+      this.copyViaDialogTextarea(dialog, saveStr);
+
+    if (copied && downloaded) {
+      exportBtn.textContent = 'Progresso exportado';
+      feedbackEl.textContent =
+        'Código copiado para a área de transferência e baixado em cult-of-the-sphere-save.txt.';
+    } else if (downloaded) {
+      exportBtn.textContent = 'Backup baixado';
+      feedbackEl.textContent =
+        'Arquivo cult-of-the-sphere-save.txt baixado (a cópia automática foi bloqueada pelo navegador).';
+    } else if (copied) {
+      exportBtn.textContent = 'Código copiado';
+      feedbackEl.textContent =
+        'Código copiado para a área de transferência. Cole-o em Importar Progresso para restaurar.';
+    } else {
+      feedbackEl.classList.add('is-error');
+      feedbackEl.textContent =
+        'Não foi possível copiar nem baixar o progresso automaticamente. Tente novamente.';
+    }
+  }
+
+  private downloadSaveFile(dialog: HTMLDialogElement, content: string, filename: string): boolean {
+    try {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      link.style.display = 'none';
+      dialog.append(link);
+      try {
+        link.click();
+        return true;
+      } finally {
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  private copyViaDialogTextarea(dialog: HTMLDialogElement, text: string): boolean {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.setAttribute('aria-hidden', 'true');
+    textarea.style.position = 'fixed';
+    textarea.style.top = '0';
+    textarea.style.left = '-9999px';
+    textarea.style.opacity = '0';
+    dialog.append(textarea);
+    try {
+      textarea.focus({ preventScroll: true });
+      textarea.select();
+      textarea.setSelectionRange(0, text.length);
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      textarea.remove();
+    }
+  }
 }
+

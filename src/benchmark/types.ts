@@ -17,6 +17,7 @@ export interface SimulationOptions {
   stopAfterUpgrade?: string;
   resetPolicy?: 'stall' | 'immediate' | 'short' | 'medium' | 'long';
   purchasePriority?: 'cost' | 'comfort' | 'production';
+  relicPurchasePriority?: 'catalog' | 'phoenix';
   onSnapshot?: (timeSec: number, save: import('../systems/saveSystem.js').SaveData) => void;
   maxDurationSec?: number;
   /** Numerical reference is at most 100 ms, matching the normal game loop. */

@@ -6,6 +6,11 @@ import type { NotificationManager } from './notifications.js';
 import { recoverOfflineProgress } from './offlineRecovery.js';
 import { SaveSystem, type SaveData } from './saveSystem.js';
 
+const COMBAT_GRACE_ABSENCE_MS = 15_000;
+const BLOCKING_RECOVERY_MODAL_MS = 10_000;
+const MIN_OFFLINE_RECOVERY_MS = 250;
+const MAX_OFFLINE_SECONDS = 86_400;
+
 export interface SessionPersistenceHost {
   gameState: GameStateManager;
   gameLoop: GameLoop;
@@ -82,6 +87,12 @@ export class SessionPersistenceController {
     while (this.offlineRecovery) await this.offlineRecovery;
     const now = Date.now();
     const from = imported ? lastTimestamp : Math.max(lastTimestamp, this.offlineCreditedThroughMs);
+    const uncreditedMs = Math.max(0, now - from);
+    if (!imported && uncreditedMs < MIN_OFFLINE_RECOVERY_MS) {
+      this.offlineCreditedThroughMs = Math.max(this.offlineCreditedThroughMs, now);
+      return true;
+    }
+
     const source = imported ?? this.host.gameState.buildSaveData();
     source.timestamp = from;
     const wasRunning = this.host.gameLoop.isRunning();
@@ -90,14 +101,17 @@ export class SessionPersistenceController {
     this.offlineCheckpoint = this.host.gameState.buildSaveData();
     if (!imported) this.offlineCheckpoint.timestamp = from;
 
-    const dialog = document.createElement('dialog');
-    dialog.className = 'cult-dialog';
-    dialog.setAttribute('aria-label', 'Atualizando o culto');
-    dialog.innerHTML =
-      '<h2 tabindex="-1">Reunindo a Fé acumulada</h2><p role="status">Seu progresso está sendo atualizado. Aguarde um instante.</p>';
-    dialog.addEventListener('cancel', (event) => event.preventDefault());
-    document.body.append(dialog);
-    dialog.showModal();
+    let dialog: HTMLDialogElement | undefined;
+    if (Boolean(imported) || uncreditedMs >= BLOCKING_RECOVERY_MODAL_MS) {
+      dialog = document.createElement('dialog');
+      dialog.className = 'cult-dialog';
+      dialog.setAttribute('aria-label', 'Atualizando o culto');
+      dialog.innerHTML =
+        '<h2 tabindex="-1">Reunindo a Fé acumulada</h2><p role="status">Seu progresso está sendo atualizado. Aguarde um instante.</p>';
+      dialog.addEventListener('cancel', (event) => event.preventDefault());
+      document.body.append(dialog);
+      dialog.showModal();
+    }
     this.host.gameState.retreatBossBattle();
 
     const recovery = (async () => {
@@ -107,9 +121,17 @@ export class SessionPersistenceController {
         if (!SaveSystem.save(result.save)) {
           throw new Error('Não foi possível salvar o progresso recuperado.');
         }
+        const prevCooldown = imported ? 0 : this.host.gameState.relicConvertCooldown;
+        const elapsedSec = Math.min(MAX_OFFLINE_SECONDS, Math.max(0, (now - from) / 1000));
+        const demiurgePhase = result.save.demiurge?.phase ?? 'dormant';
+        const demiurgePausedRecovery = !['dormant', 'defeated'].includes(demiurgePhase);
         this.applySaveData(result.save);
-        this.host.gameState.relicConvertCooldown = 0;
-        this.offlineCreditedThroughMs = now;
+        this.host.gameState.relicConvertCooldown = imported
+          ? 0
+          : demiurgePausedRecovery
+            ? prevCooldown
+            : Math.max(0, prevCooldown - elapsedSec);
+        this.offlineCreditedThroughMs = Math.max(this.offlineCreditedThroughMs, now);
         this.pendingOfflineNotice = result.notice;
         this.lastSaveTime = now;
         this.host.onSaveStatusUpdated();
@@ -132,8 +154,8 @@ export class SessionPersistenceController {
     } finally {
       this.offlineRecovery = undefined;
       this.offlineCheckpoint = undefined;
-      dialog.close();
-      dialog.remove();
+      dialog?.close();
+      dialog?.remove();
       this.host.onSyncAfterLoadOrOffline();
       if (wasRunning && document.visibilityState === 'visible') this.host.gameLoop.resume();
       if (document.visibilityState === 'visible') this.host.resumeFollowers();
@@ -171,6 +193,20 @@ export class SessionPersistenceController {
     if (ok) {
       this.host.setIsResetting(true);
       SaveSystem.resetSave();
+      try {
+        for (const key of [
+          'cult_board_layout_v2',
+          'cult_board_layout_v1',
+          'cult_board_card_positions_v7',
+          'cult_last_seen_version',
+          'cult_seen_changelog_version',
+          'cult_visual_fps',
+        ]) {
+          localStorage.removeItem(key);
+        }
+      } catch {
+        // Ignore storage cleanup errors during reset
+      }
       this.host.audio.playTone(220, 'sawtooth', 0.3);
       window.location.reload();
     }
@@ -195,9 +231,24 @@ export class SessionPersistenceController {
         const hiddenSince = this.hiddenSinceMs;
         this.hiddenSinceMs = undefined;
         if (hiddenSince !== undefined) {
-          await this.processOfflineGains(hiddenSince);
-          onRefreshUI();
-          this.showPendingOfflineNotice();
+          const now = Date.now();
+          const hiddenElapsedMs = Math.max(0, now - hiddenSince);
+          const uncreditedMs = Math.max(0, now - Math.max(hiddenSince, this.offlineCreditedThroughMs));
+          if (this.host.gameState.activeBossBattle && hiddenElapsedMs < COMBAT_GRACE_ABSENCE_MS) {
+            this.offlineCreditedThroughMs = Math.max(this.offlineCreditedThroughMs, now);
+            this.host.gameState.relicConvertCooldown = Math.max(
+              0,
+              this.host.gameState.relicConvertCooldown - hiddenElapsedMs / 1000
+            );
+            this.saveProgress();
+            onRefreshUI();
+          } else if (uncreditedMs < MIN_OFFLINE_RECOVERY_MS) {
+            this.offlineCreditedThroughMs = Math.max(this.offlineCreditedThroughMs, now);
+          } else {
+            await this.processOfflineGains(hiddenSince);
+            onRefreshUI();
+            this.showPendingOfflineNotice();
+          }
         }
         if (document.visibilityState === 'visible' && !this.offlineRecovery) {
           this.host.gameLoop.resume();

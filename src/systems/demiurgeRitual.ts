@@ -1,7 +1,8 @@
 /** Four unequal legs: Moon → Sun → Moon → Sun → Moon, exactly two round trips. */
-export const RITUAL_LEGS = [1.65, 1.32, 1.85, 1.48] as const;
-export const RITUAL_DURATION = RITUAL_LEGS.reduce((sum, leg) => sum + leg, 0);
-export const RITUAL_SAFE_HALF_WIDTH = 0.11;
+export const RITUAL_LEGS = [0.96, 0.84, 1.08, 0.92] as const;
+// Briefly hold at the Moon so the final return is visible before timeout.
+export const RITUAL_DURATION = RITUAL_LEGS.reduce((sum, leg) => sum + leg, 0) + 0.2;
+export const RITUAL_SAFE_HALF_WIDTH = 0.07;
 export const RITUAL_MAX_PENALTY = 55;
 export function ritualPointer(elapsed: number): number {
   let time = Math.max(0, elapsed);

@@ -49,6 +49,7 @@ export interface PendingBattleClimax {
   boss: GnoseBoss;
   victory: boolean;
   isRematch: boolean;
+  isPractice: boolean;
   durationSec: number;
   remainingSec: number;
   totalSec: number;
@@ -424,17 +425,9 @@ export function syncBattleFollowerCohort(
   initialSpawn: boolean,
   patioGatherSpot: { x: number; y: number },
   circleStartS: number,
-  circleLength: number
+  circleLength: number,
+  patioBox?: ReturnType<typeof getElementWorldBox>
 ): { actors: BattleFollowerActor[]; queueSpacing: number } {
-  const fBox = getElementWorldBox(
-    'followers-walk-canvas',
-    FOLLOWERS_FALLBACK_BOX,
-    'card-followers'
-  );
-  const liveArena = FollowersArena.latestInstance;
-  const liveWalkers = liveArena?.walkers ?? [];
-  const arenaDims = liveArena?.getArenaDimensions() ?? { width: 400, height: 220 };
-
   const effectiveTotal = Math.max(1, Math.floor(totalCount));
   const repTiers = visibleFollowerTiers(effectiveTotal);
   const desiredCount = Math.min(
@@ -457,6 +450,15 @@ export function syncBattleFollowerCohort(
       queueSpacing: desiredCount > 0 ? Math.min(56, slotStep) : 52,
     };
   }
+
+  const fBox = patioBox ?? getElementWorldBox(
+    'followers-walk-canvas',
+    FOLLOWERS_FALLBACK_BOX,
+    'card-followers'
+  );
+  const liveArena = FollowersArena.latestInstance;
+  const liveWalkers = liveArena?.walkers ?? [];
+  const arenaDims = liveArena?.getArenaDimensions() ?? { width: 400, height: 220 };
 
   const rawActors: BattleFollowerActor[] = [];
   for (let i = 0; i < desiredCount; i++) {

@@ -15,6 +15,7 @@ export interface IncarnationTabOptions {
   notifications: NotificationManager;
   spawnFloatingText?: (x: number, y: number, text: string) => void;
   onIncarnationEvolved?: (newStage: number) => void;
+  onPreferenceChanged?: () => void;
 }
 
 export class IncarnationTab {
@@ -42,7 +43,10 @@ export class IncarnationTab {
     this.incarnationAutomation = new AutomationToggle('auto-incarnation', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_bencao_eterna'),
       isEnabled: () => options.gameState.autoIncarnationEnabled,
-      setEnabled: enabled => { options.gameState.autoIncarnationEnabled = enabled; },
+      setEnabled: enabled => {
+        options.gameState.autoIncarnationEnabled = enabled;
+        options.onPreferenceChanged?.();
+      },
     });
     this.initElements();
     this.bindEvents();

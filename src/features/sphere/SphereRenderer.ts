@@ -2,8 +2,6 @@ import { RINGS, SphereMotion } from './SphereMotion.js';
 
 const VERTEX_COUNT = 97;
 const SEGMENT_COUNT_PER_RING = 96;
-const MAX_RINGS = 4;
-const MAX_SEGMENTS = MAX_RINGS * SEGMENT_COUNT_PER_RING;
 const DEG_TO_RAD = Math.PI / 180;
 
 const COS_A = new Float64Array(VERTEX_COUNT);
@@ -21,10 +19,6 @@ const vertPz = new Float64Array(VERTEX_COUNT);
 const vertNx = new Float64Array(VERTEX_COUNT);
 const vertNy = new Float64Array(VERTEX_COUNT);
 
-// Reusable segment buffer: 8 coordinates (x0,y0..x3,y3) + depth per segment
-const segDepth = new Float64Array(MAX_SEGMENTS);
-const segCoords = new Float64Array(MAX_SEGMENTS * 8);
-
 const EQUADOR_MERIDIAN_WIDTHS = [-139.65, -93.1, -46.55, 46.55, 93.1, 139.65] as const;
 const EQUADOR_PARALLELS = [
   { y: -53, x: Math.sqrt(132 ** 2 - (-53) ** 2) },
@@ -32,37 +26,24 @@ const EQUADOR_PARALLELS = [
   { y: 53, x: Math.sqrt(132 ** 2 - 53 ** 2) },
 ] as const;
 
-function drawSegmentBatch(ctx: CanvasRenderingContext2D, count: number, frontPass: boolean): void {
-  if (count === 0) return;
+export type SpherePose = Pick<SphereMotion, 'form' | 'rings' | 'globe'>;
+type DrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+export function paintBands(ctx: DrawingContext, path: Path2D): void {
   ctx.fillStyle = '#dedccd';
   ctx.strokeStyle = '#dedccd';
   ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  let drew = false;
-  for (let s = 0; s < count; s++) {
-    const isFront = segDepth[s] >= 0;
-    if (isFront !== frontPass) continue;
-    drew = true;
-    const base = s * 8;
-    ctx.moveTo(segCoords[base], segCoords[base + 1]);
-    ctx.lineTo(segCoords[base + 2], segCoords[base + 3]);
-    ctx.lineTo(segCoords[base + 4], segCoords[base + 5]);
-    ctx.lineTo(segCoords[base + 6], segCoords[base + 7]);
-    ctx.closePath();
-  }
-  if (drew) {
-    ctx.fill();
-    ctx.stroke();
-  }
+  ctx.fill(path);
+  ctx.stroke(path);
 }
 
-/** Depth-sorted vector bands surround the transparent engraved globe. */
-export function drawSphere(ctx: CanvasRenderingContext2D, motion: SphereMotion, image?: HTMLImageElement, imageSize = motion.form.size): void {
-  ctx.clearRect(0, 0, 512, 512);
+/** Project each original quadrilateral into the band behind or in front of the globe. */
+export function buildBands(motion: SpherePose): { back: Path2D; front: Path2D } {
   const ringCount = motion.form.rings;
   const isEquador = motion.form.id === 'equador';
-  let totalSegments = 0;
+  const back = new Path2D();
+  const front = new Path2D();
 
   for (let ring = 0; ring < ringCount; ring++) {
     const spec = RINGS[ring];
@@ -113,52 +94,60 @@ export function drawSphere(ctx: CanvasRenderingContext2D, motion: SphereMotion, 
       const n1x = vertNx[next];
       const n1y = vertNy[next];
 
-      segDepth[totalSegments] = (vertPz[i] + vertPz[next]) * 0.5;
-      const base = totalSegments * 8;
-      segCoords[base] = p0x + n0x;
-      segCoords[base + 1] = p0y + n0y;
-      segCoords[base + 2] = p1x + n1x;
-      segCoords[base + 3] = p1y + n1y;
-      segCoords[base + 4] = p1x - n1x;
-      segCoords[base + 5] = p1y - n1y;
-      segCoords[base + 6] = p0x - n0x;
-      segCoords[base + 7] = p0y - n0y;
-      totalSegments++;
+      const path = vertPz[i] + vertPz[next] >= 0 ? front : back;
+      path.moveTo(p0x + n0x, p0y + n0y);
+      path.lineTo(p1x + n1x, p1y + n1y);
+      path.lineTo(p1x - n1x, p1y - n1y);
+      path.lineTo(p0x - n0x, p0y - n0y);
+      path.closePath();
     }
   }
 
-  drawSegmentBatch(ctx, totalSegments, false);
+  return { back, front };
+}
 
-  if (image) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(256, 256, ringCount === 4 ? 130 : 132, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.translate(256, 256);
-    ctx.rotate(motion.globe.angle);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(image, -imageSize / 2, -imageSize / 2, imageSize, imageSize);
-    if (isEquador) {
-      ctx.strokeStyle = '#68676a';
-      ctx.globalAlpha = 0.38;
-      ctx.lineWidth = 1;
-      for (let i = 0; i < EQUADOR_MERIDIAN_WIDTHS.length; i++) {
-        const width = EQUADOR_MERIDIAN_WIDTHS[i];
-        ctx.beginPath();
-        ctx.moveTo(0, -132);
-        ctx.bezierCurveTo(width, -132, width, 132, 0, 132);
-        ctx.stroke();
-      }
-      for (let i = 0; i < EQUADOR_PARALLELS.length; i++) {
-        const { x, y } = EQUADOR_PARALLELS[i];
-        ctx.beginPath();
-        ctx.moveTo(-x, y);
-        ctx.quadraticCurveTo(0, y + 22, x, y);
-        ctx.stroke();
-      }
+export function drawGlobe(ctx: CanvasRenderingContext2D, motion: SpherePose, image?: HTMLImageElement, imageSize = motion.form.size): void {
+  const ringCount = motion.form.rings;
+  const isEquador = motion.form.id === 'equador';
+  if (!image) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(256, 256, ringCount === 4 ? 130 : 132, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.translate(256, 256);
+  ctx.rotate(motion.globe.angle);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(image, -imageSize / 2, -imageSize / 2, imageSize, imageSize);
+  if (isEquador) {
+    ctx.strokeStyle = '#68676a';
+    ctx.globalAlpha = 0.38;
+    ctx.lineWidth = 1;
+    for (let i = 0; i < EQUADOR_MERIDIAN_WIDTHS.length; i++) {
+      const width = EQUADOR_MERIDIAN_WIDTHS[i];
+      ctx.beginPath();
+      ctx.moveTo(0, -132);
+      ctx.bezierCurveTo(width, -132, width, 132, 0, 132);
+      ctx.stroke();
     }
-    ctx.restore();
+    for (let i = 0; i < EQUADOR_PARALLELS.length; i++) {
+      const { x, y } = EQUADOR_PARALLELS[i];
+      ctx.beginPath();
+      ctx.moveTo(-x, y);
+      ctx.quadraticCurveTo(0, y + 22, x, y);
+      ctx.stroke();
+    }
   }
+  ctx.restore();
+}
 
-  drawSegmentBatch(ctx, totalSegments, true);
+export function drawSphere(ctx: CanvasRenderingContext2D, motion: SpherePose, image?: HTMLImageElement, imageSize = motion.form.size): void {
+  ctx.clearRect(0, 0, 512, 512);
+  if (!motion.form.rings) {
+    drawGlobe(ctx, motion, image, imageSize);
+    return;
+  }
+  const { back, front } = buildBands(motion);
+  paintBands(ctx, back);
+  drawGlobe(ctx, motion, image, imageSize);
+  paintBands(ctx, front);
 }

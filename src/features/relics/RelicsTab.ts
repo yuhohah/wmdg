@@ -15,6 +15,7 @@ export interface RelicsTabOptions {
   spawnFloatingText: (x: number, y: number, text: string) => void;
   onRelicsTransmuted?: () => void;
   onUpgradePurchased?: () => void;
+  onPreferenceChanged?: () => void;
 }
 
 interface RelicCardRefs {
@@ -46,12 +47,18 @@ export class RelicsTab {
     this.relicAutomation = new AutomationToggle('auto-relic-upgrades', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_ritual_relic_automation'),
       isEnabled: () => options.gameState.autoRelicUpgradesEnabled,
-      setEnabled: enabled => { options.gameState.autoRelicUpgradesEnabled = enabled; },
+      setEnabled: enabled => {
+        options.gameState.autoRelicUpgradesEnabled = enabled;
+        options.onPreferenceChanged?.();
+      },
     });
     this.transmutationAutomation = new AutomationToggle('auto-transmutation', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_omniscience'),
       isEnabled: () => options.gameState.autoRelicsEnabled,
-      setEnabled: enabled => { options.gameState.autoRelicsEnabled = enabled; },
+      setEnabled: enabled => {
+        options.gameState.autoRelicsEnabled = enabled;
+        options.onPreferenceChanged?.();
+      },
     });
     this.bulkToggle = new AutomationToggle('bulk-relics', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_memoria_selos'),
@@ -60,6 +67,7 @@ export class RelicsTab {
         options.gameState.bulkRelicsEnabled = enabled;
         this.renderList();
         this.updateButtonStates();
+        options.onPreferenceChanged?.();
       },
     });
     this.initElements();

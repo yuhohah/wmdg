@@ -293,7 +293,7 @@
   min-height: 200px;
   height: auto;
   background-color: #0d1117;
-  background-image: radial-gradient(circle at center, rgba(13, 17, 23, 0.15) 0%, rgba(5, 7, 12, 0.6) 100%), url('/assets/patio_fieis_bg.jpg');
+  background-image: radial-gradient(circle at center, rgba(13, 17, 23, 0.15) 0%, rgba(5, 7, 12, 0.6) 100%);
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;

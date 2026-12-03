@@ -71,7 +71,7 @@ export class BoardManager {
   // Drag & drop arrangement of the satellite cards
   private layout: BoardLayout | null = null;
 
-  constructor() {
+  constructor(options?: { triggerHaptic?: (pattern: number | number[]) => void }) {
     this.initElements();
     if (this.viewportEl && this.worldEl) {
       const viewportEl = this.viewportEl;
@@ -85,6 +85,7 @@ export class BoardManager {
           this.applyTransform();
         },
         getViewport: () => viewportEl,
+        triggerHaptic: options?.triggerHaptic,
       }, this.worldEl);
     }
     this.bindEvents();
@@ -478,7 +479,7 @@ export class BoardManager {
     const promptScale = Math.round(Math.min(2.4, 1 / this.zoom) * 100) / 100;
     if (promptScale !== this.promptScale) {
       this.promptScale = promptScale;
-      this.worldEl.style.setProperty('--boss-prompt-scale', String(promptScale));
+      document.getElementById('boss-world-stage')?.style.setProperty('--boss-prompt-scale', String(promptScale));
     }
     const transform = `translate3d(${this.panX.toFixed(2)}px, ${this.panY.toFixed(2)}px, 0) scale(${this.zoom.toFixed(4)})`;
     if (this.worldEl.style.transform !== transform) {

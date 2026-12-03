@@ -4,8 +4,9 @@ dist/
 .DS_Store
 *.nix
 
-# Local reports and distributable archives
+# Local reports, recordings and distributable archives
 reports/
+gravacoes/
 *.zip
 *.tar.gz
 *.tgz

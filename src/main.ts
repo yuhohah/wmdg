@@ -37,7 +37,7 @@ import { CampaignEnding } from './features/ending/CampaignEnding.js';
 import type { TestMenu } from './ui/TestMenu.js';
 
 export function isDevMode(): boolean {
-  return Boolean(import.meta.env?.DEV);
+  return __DEV_MENU_ENABLED__;
 }
 
 class AppManager {
@@ -73,7 +73,6 @@ class AppManager {
 
   // Save & System State
   public isResetting: boolean = false;
-  private isHapticsEnabled: boolean = true;
 
   constructor() {
     // 0. Fill static [data-icon] placeholders with the game's engraved icon set
@@ -101,7 +100,8 @@ class AppManager {
       triggerHaptic: (p) => this.triggerHaptic(p),
       spawnFloatingText: (x, y, t) => this.sphere.spawnFloatingText(x, y, t),
       onFollowersChanged: () => events.emit(GameEvents.STATE_CHANGED),
-      grantMiracle: (x, y) => this.sphere.grantMiracle(x, y)
+      grantMiracle: (x, y) => this.sphere.grantMiracle(x, y),
+      onPreferenceChanged: () => this.persistence.saveProgress()
     });
 
     this.incarnationTab = new IncarnationTab({
@@ -110,14 +110,16 @@ class AppManager {
       triggerHaptic: (p) => this.triggerHaptic(p),
       notifications: this.notifications,
       spawnFloatingText: (x, y, t) => this.sphere.spawnFloatingText(x, y, t),
-      onIncarnationEvolved: () => events.emit(GameEvents.STATE_CHANGED)
+      onIncarnationEvolved: () => events.emit(GameEvents.STATE_CHANGED),
+      onPreferenceChanged: () => this.persistence.saveProgress()
     });
 
     this.fervorTab = new FervorTab({
       gameState: this.gameState,
       audio: this.audio,
       triggerHaptic: (p) => this.triggerHaptic(p),
-      onUpgradePurchased: () => events.emit(GameEvents.STATE_CHANGED)
+      onUpgradePurchased: () => events.emit(GameEvents.STATE_CHANGED),
+      onPreferenceChanged: () => this.persistence.saveProgress()
     });
 
     this.relicsTab = new RelicsTab({
@@ -128,7 +130,8 @@ class AppManager {
       onUpgradePurchased: () => {
         this.renderAllLists();
         events.emit(GameEvents.STATE_CHANGED);
-      }
+      },
+      onPreferenceChanged: () => this.persistence.saveProgress()
     });
 
     this.gnoseTab = new GnoseTab({
@@ -141,12 +144,14 @@ class AppManager {
         this.refreshAllUI();
         this.board.setCardCollapsed('card-relics', false);
         this.board.centerOnCard('card-altar-sphere', true);
+        this.persistence.saveProgress();
       },
       onUpgradePurchased: () => {
         this.refreshAllUI();
       },
       onBossDefeated: () => this.board.centerOnCard('card-gnose'),
       onBattleCamera: (target, elapsedSec) => this.board.followWorldTarget(target, elapsedSec),
+      onPreferenceChanged: () => this.persistence.saveProgress(),
     });
 
     this.unlocksTab = new UnlocksTab({
@@ -179,7 +184,7 @@ class AppManager {
       onSaveStatusUpdated: () => this.settingsModal?.updateSaveStatus(),
       onSyncAfterLoadOrOffline: () => {
         setVisualFps(this.gameState.targetFps);
-        this.settingsModal?.updateFpsUI();
+        this.settingsModal?.syncPreferencesUI();
         this.sphere.syncProgress();
         this.followersTab?.syncFollowerCount(this.gameState.getTotalFollowersCount());
         if (this.board && this.cardUpdates) {
@@ -207,7 +212,7 @@ class AppManager {
           const restored = await this.persistence.processOfflineGains(imported.timestamp, imported);
           if (!restored) return false;
           setVisualFps(this.gameState.targetFps);
-          this.settingsModal?.updateFpsUI();
+          this.settingsModal?.syncPreferencesUI();
           this.followersTab.syncFollowerCount(this.gameState.getTotalFollowersCount());
           this.refreshAllUI();
           this.persistence.showPendingOfflineNotice();
@@ -231,16 +236,17 @@ class AppManager {
     this.settingsModal = new SettingsModal({
       audio: this.audio,
       onShowChangelog: () => { void changelogModal.open(); },
-      ...(import.meta.env.DEV ? { onOpenDevMenu: () => { void this.openDevMenu(); } } : {}),
+      ...(__DEV_MENU_ENABLED__ ? { onOpenDevMenu: () => { void this.openDevMenu(); } } : {}),
       getLastSaveTime: () => this.persistence.lastSaveTime,
       onManualSave: () => this.persistence.manualSave(),
       onExportSave: () => this.saveDataModal.openExport(),
       onImportSave: () => this.saveDataModal.openImport(),
       onResetSave: () => this.persistence.confirmHardReset(),
       onToggleHaptics: (enabled) => {
-        this.isHapticsEnabled = enabled;
+        this.gameState.hapticsEnabled = enabled;
+        this.persistence.saveProgress();
       },
-      isHapticsEnabled: () => this.isHapticsEnabled,
+      isHapticsEnabled: () => this.gameState.hapticsEnabled,
       getTargetFps: () => this.gameState.targetFps,
       onChangeTargetFps: (fps) => {
         this.gameState.targetFps = fps;
@@ -269,6 +275,7 @@ class AppManager {
       onToggleNerds: enabled => {
         this.gameState.nerdsEnabled = enabled;
         this.formulaTooltip.hide();
+        this.persistence.saveProgress();
       },
       onTriggerHaptic: (pattern) => this.triggerHaptic(pattern)
     });
@@ -297,11 +304,11 @@ class AppManager {
     // 5. Load Progress & Sync Views
     this.persistence.loadProgress();
     setVisualFps(this.gameState.targetFps);
-    this.settingsModal.updateFpsUI();
+    this.settingsModal?.syncPreferencesUI();
     this.followersTab.syncFollowerCount(this.gameState.getTotalFollowersCount());
 
     // 6. Setup Listeners, Initial Renders & Loops
-    this.board = new BoardManager();
+    this.board = new BoardManager({ triggerHaptic: (p) => this.triggerHaptic(p) });
     this.cardUpdates = this.setupCardUpdates();
     this.onboardingGuide.setOnFocusCard((cardId, immediate, targetSelector) => {
       this.board.centerOnCard(cardId, immediate, targetSelector);
@@ -346,7 +353,7 @@ class AppManager {
     this.onboardingGuide.update();
 
     // 7. Developer-only Test Menu & Global Window Helpers (stripped from production builds)
-    if (import.meta.env.DEV) {
+    if (__DEV_MENU_ENABLED__) {
       void this.initDevTools();
     }
     void changelogModal.showIfUpdated();
@@ -462,7 +469,7 @@ class AppManager {
   }
 
   private async initDevTools(): Promise<void> {
-    if (import.meta.env.DEV) {
+    if (__DEV_MENU_ENABLED__) {
       if (!this.testMenu) {
         const { TestMenu } = await import('./ui/TestMenu.js');
         this.testMenu = new TestMenu(this);
@@ -472,14 +479,14 @@ class AppManager {
   }
 
   public async openDevMenu(): Promise<void> {
-    if (import.meta.env.DEV) {
+    if (__DEV_MENU_ENABLED__) {
       await this.initDevTools();
       this.testMenu?.open();
     }
   }
 
   public triggerHaptic(pattern: number | number[] = 8): void {
-    if (this.isHapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+    if (this.gameState.hapticsEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
         navigator.vibrate(pattern);
       } catch {
@@ -489,7 +496,7 @@ class AppManager {
   }
 
   private registerGlobalHelpers(): void {
-    if (import.meta.env.DEV) {
+    if (__DEV_MENU_ENABLED__) {
       (window as any).cultGame = this;
       (window as any).game = this;
       (window as any).testMenu = this.testMenu;

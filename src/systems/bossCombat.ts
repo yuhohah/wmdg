@@ -73,7 +73,9 @@ export interface BossCombatStateHost {
     boss: GnoseBoss;
     victory: boolean;
     isRematch?: boolean;
+    isPractice?: boolean;
     durationSec?: number;
+    cultReadiness?: number;
     cursePurified?: boolean;
     curseStacks?: number;
   }) => void;
@@ -190,7 +192,8 @@ export function getBossCurseCleanseBoss(state: BossCombatStateHost): GnoseBoss |
 }
 
 export function getBossCurseModifiers(state: BossCombatStateHost, bossId: string): BossCurseModifiers {
-  const stacks = isBossSubjectToCurse(bossId) ? getBossCurseStacks(state) : 0;
+  const isPractice = Boolean(state.activeBossBattle?.isPractice && state.activeBossBattle.bossId === bossId);
+  const stacks = !isPractice && isBossSubjectToCurse(bossId) ? getBossCurseStacks(state) : 0;
   if (stacks <= 0) {
     return {
       stacks: 0,
@@ -221,6 +224,15 @@ export function getBossCurseModifiers(state: BossCombatStateHost, bossId: string
   };
 }
 
+export function calculateCultReadiness(
+  boss: Pick<GnoseBoss, 'id' | 'readinessGnose'>,
+  totalGnoseEarned: number
+): number {
+  const baseReadiness = boss.id === 'boss_anubis' ? BOSS_DAMAGE_READINESS_THRESHOLD : 0;
+  return Math.min(2, baseReadiness + (1 - baseReadiness)
+    * Math.log1p(Math.max(0, totalGnoseEarned)) / Math.log1p(boss.readinessGnose));
+}
+
 /**
  * Computes how all Cult Systems (Fé, Fiéis, Fervor, Relíquias, Encarnação, Gnose, Conquistas)
  * synergize to drive Boss Battle DPS, Sphere Click damage, Rift critical damage,
@@ -232,6 +244,9 @@ export function calculateBossCombatBreakdown(
 ): BossCombatBreakdown {
   const targetBossId = bossId ?? state.activeBossBattle?.bossId ?? 'boss_anubis';
   const boss = COMBAT_BOSSES.find((b) => b.id === targetBossId) ?? COMBAT_BOSSES[0];
+  const isPractice = Boolean(
+    state.activeBossBattle?.isPractice && state.activeBossBattle.bossId === boss.id
+  );
   const bossMaxHp =
     state.activeBossBattle && state.activeBossBattle.bossId === boss.id
       ? state.activeBossBattle.bossMaxHp
@@ -291,7 +306,9 @@ export function calculateBossCombatBreakdown(
     ((state.incarnationStage - 1) * 0.35 + (isBoostActive ? 0.25 : 0)) / difficultyScale;
 
   // 6. Gnose & Conquistas (Gnose points, total Gnose earned, assimilated Gnose nodes, and unlocked Achievements)
-  const effectiveGnose = Math.max(state.gnosePoints, state.totalGnoseEarned);
+  const effectiveGnose = isPractice
+    ? Math.max(boss.readinessGnose, state.gnosePoints, state.totalGnoseEarned)
+    : Math.max(state.gnosePoints, state.totalGnoseEarned);
   const gnoseLog = effectiveGnose > 0 ? Math.log10(effectiveGnose + 1) : 0;
   const gnoseNodes = state.unlockedGnoseUpgrades.size;
   const unlockedAchievements = state.achievements.filter((a) => a.unlocked).length;
@@ -299,7 +316,7 @@ export function calculateBossCombatBreakdown(
   const gnoseBonus =
     (gnoseLog * 0.22 + gnoseNodes * 0.08 + unlockedAchievements * 0.015) / difficultyScale;
 
-  const bonusSum =
+  const rawBonusSum =
     faithBonus +
     followersBonus +
     fervorBonus +
@@ -307,19 +324,20 @@ export function calculateBossCombatBreakdown(
     incarnationBonus +
     gnoseBonus +
     achievementsBonus;
-  const curseMult = getBossCurseMultiplier(state);
+  const bonusSum = isPractice ? Math.max(rawBonusSum, 8.5) : rawBonusSum;
+  const curseMult = isPractice ? 1 : getBossCurseMultiplier(state);
   const totalResourceMultiplier = (1 + bonusSum) * curseMult;
 
   // Spending or resetting the cult must never reduce readiness.
-  const totalGnoseEarned = Math.max(0, state.totalGnoseEarned);
-  const baseReadiness = boss.id === 'boss_anubis' ? BOSS_DAMAGE_READINESS_THRESHOLD : 0;
-  const cultReadiness = Math.min(2, baseReadiness + (1 - baseReadiness)
-    * Math.log1p(totalGnoseEarned) / Math.log1p(boss.readinessGnose));
+  const practiceGnose = isPractice ? boss.readinessGnose : 0;
+  const totalGnoseEarned = Math.max(practiceGnose, state.totalGnoseEarned);
+  const cultReadiness = calculateCultReadiness(boss, totalGnoseEarned);
   const canDamageBoss = cultReadiness >= BOSS_DAMAGE_READINESS_THRESHOLD;
   const canWithstandBoss = cultReadiness >= BOSS_DEFENSE_READINESS_THRESHOLD;
   const damageMultiplier = canDamageBoss ? Math.min(1, cultReadiness) : 0;
 
   const hasActiveCultPower =
+    isPractice ||
     fps > 0 ||
     followersCount > 0 ||
     state.fervorPoints > 0 ||
@@ -444,15 +462,16 @@ export function calculateBossCombatBreakdown(
 export function startBossBattle(
   state: BossCombatStateHost,
   bossId: string,
-  options?: { awaitProcession?: boolean; isRematch?: boolean }
+  options?: { awaitProcession?: boolean; isRematch?: boolean; isPractice?: boolean }
 ): boolean {
   const boss = COMBAT_BOSSES.find((b) => b.id === bossId);
   const isRematch = options?.isRematch === true;
-  if (state.activeBossBattle || !boss || !canChallengeBoss(state, bossId, { isRematch })) {
+  const isPractice = options?.isPractice === true && bossId === 'boss_demiurge' && state.demiurge.phase !== 'lost';
+  if (state.activeBossBattle || !boss || (!isPractice && !canChallengeBoss(state, bossId, { isRematch }))) {
     return false;
   }
 
-  if (bossId === 'boss_demiurge') state.demiurge.phase = 'fighting';
+  if (bossId === 'boss_demiurge' && !isPractice) state.demiurge.phase = 'fighting';
   state.activeBossBattle = {
     bossId: boss.id,
     bossHp: boss.maxHp,
@@ -470,6 +489,7 @@ export function startBossBattle(
     miracleSpawnTimerSec: 11,
     highestPhaseShocked: 1,
     isRematch,
+    isPractice,
     elapsedCombatSec: 0,
     attackWaveCounter: 0,
   };
@@ -515,8 +535,8 @@ export function checkAndApplyBossPhaseTransitions(state: BossCombatStateHost): b
   }
   battle.highestPhaseShocked = newPhase;
 
-  // Dissipate existing rifts without extra penalty at the exact instant of phase shockwave
-  battle.activeRifts = [];
+  // Dissipate rifts at the shockwave while letting the Demiurge's dial finish its passes.
+  battle.activeRifts = battle.activeRifts.filter(rift => rift.kind === 'demiurge_ritual');
 
   if (phaseDamage > 0) {
     battle.altarIntegrity = Math.max(0, battle.altarIntegrity - phaseDamage);
@@ -535,9 +555,12 @@ export function checkAndApplyBossPhaseTransitions(state: BossCombatStateHost): b
 export function spawnBossMiracle(state: BossCombatStateHost, preferredSlot?: number): void {
   const battle = state.activeBossBattle;
   if (!battle) return;
-  if (!state.areMiraclesUnlocked()) return;
+  if (!battle.isPractice && !state.areMiraclesUnlocked()) return;
   state.miracleIdCounter += 1;
-  const totalSlots = Math.max(1, Math.min(34, Math.max(1, state.getTotalFollowersCount())));
+  const totalSlots = Math.max(
+    battle.isPractice ? 12 : 1,
+    Math.min(34, state.getTotalFollowersCount())
+  );
   const slot =
     typeof preferredSlot === 'number' && preferredSlot >= 0
       ? preferredSlot % totalSlots
@@ -955,7 +978,11 @@ export function clickBossRift(
 }
 
 export function retreatBossBattle(state: BossCombatStateHost): void {
-  if (state.activeBossBattle?.bossId === 'boss_demiurge') { state.demiurge.phase = state.activeBossBattle.isRematch ? 'defeated' : 'walking'; state.demiurge.elapsed = 0; }
+  const battle = state.activeBossBattle;
+  if (battle?.bossId === 'boss_demiurge' && !battle.isPractice) {
+    state.demiurge.phase = battle.isRematch ? 'defeated' : 'walking';
+    state.demiurge.elapsed = 0;
+  }
   state.activeBossBattle = null;
 }
 
@@ -978,15 +1005,16 @@ export function completeBossBattle(state: BossCombatStateHost, victory: boolean)
   const boss = COMBAT_BOSSES.find((b) => b.id === battle.bossId);
   const isRematch = battle.isRematch === true;
   const durationSec = Math.max(0.1, battle.elapsedCombatSec ?? 0);
+  const cultReadiness = boss ? calculateBossCombatBreakdown(state, boss.id).cultReadiness : 0;
   state.activeBossBattle = null;
 
-  if (battle.bossId === 'boss_demiurge') {
-    state.demiurge.phase = victory || isRematch ? 'defeated' : 'walking';
+  if (battle.bossId === 'boss_demiurge' && !battle.isPractice) {
+    state.demiurge.phase = isRematch ? 'defeated' : victory ? 'dying' : 'walking';
     state.demiurge.elapsed = 0;
   }
 
   let cursePurified = false;
-  if (victory && boss) {
+  if (!battle.isPractice && victory && boss) {
     const foughtCurseStacks = getBossCurseModifiers(state, boss.id).stacks;
     if (foughtCurseStacks >= BOSS_CURSE_MAX_STACKS) {
       state.maxCurseDefeatedBosses?.add(boss.id);
@@ -1006,7 +1034,7 @@ export function completeBossBattle(state: BossCombatStateHost, victory: boolean)
     if (durationSec > 0 && (typeof prevBest !== 'number' || durationSec < prevBest)) {
       state.bestBossTimesSec[boss.id] = Number(durationSec.toFixed(1));
     }
-  } else if (!victory && boss) {
+  } else if (!battle.isPractice && !victory && boss) {
     state.bossCurseTimerSec = 0;
     if (isBossSubjectToCurse(boss.id)) {
       state.bossCurseStacks = Math.min(BOSS_CURSE_MAX_STACKS, getBossCurseStacks(state) + 1);
@@ -1025,9 +1053,11 @@ export function completeBossBattle(state: BossCombatStateHost, victory: boolean)
       boss,
       victory,
       isRematch,
+      isPractice: battle.isPractice,
       durationSec,
+      cultReadiness,
       cursePurified,
-      curseStacks: getBossCurseStacks(state),
+      curseStacks: battle.isPractice ? 0 : getBossCurseStacks(state),
     });
   }
 }
@@ -1148,7 +1178,8 @@ export function tickBossBattle(state: BossCombatStateHost, deltaSec: number): vo
   battle.riftSpawnTimerSec -= deltaSec;
   if (battle.riftSpawnTimerSec <= 0) {
     const nextWave = (battle.attackWaveCounter ?? 0) + 1;
-    const nextWillBeSpecial = shouldSpawnSpecialBossRift(currentPhase, nextWave);
+    const practiceOpener = battle.isPractice && nextWave === 1;
+    const nextWillBeSpecial = practiceOpener || shouldSpawnSpecialBossRift(currentPhase, nextWave);
     const blockingRifts = battle.activeRifts.filter((r) => !r.scaleHigherSelected);
     if (nextWillBeSpecial && blockingRifts.length > 0) {
       battle.riftSpawnTimerSec = 0.2;
@@ -1156,7 +1187,7 @@ export function tickBossBattle(state: BossCombatStateHost, deltaSec: number): vo
     }
     battle.riftSpawnTimerSec += (boss.riftIntervalSec * phaseIntervalScale) / curse.attackCadenceMult;
     if (blockingRifts.length < 3) {
-      spawnBossRift(state);
+      spawnBossRift(state, { forceSpecial: practiceOpener });
     }
   }
 }

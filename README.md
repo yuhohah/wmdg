@@ -54,7 +54,7 @@ A força do culto depende de **Fé, Fiéis, Fervor, Relíquias, Encarnação e G
 - **Abaixo de 80%:** um golpe não aparado destrói a proteção; a pressão contínua também leva a Esfera ao colapso em poucos segundos.
 - **Com o culto preparado:** os recursos ampliam o dano e reduzem as perdas de integridade, respeitando os limites do combate.
 
-Vitórias liberam os próximos tiers. Depois, **Relembrar Duelo** permite revanches e registra o melhor tempo, sem repetir recompensas.
+Vitórias liberam os próximos tiers. Depois, **Relembrar Duelo** permite revanches e registra o melhor tempo sem repetir recompensas; derrotas a partir de Hades ainda acumulam **Maldição dos Guardiões** (até `5/5`), purificada ao derrotar o Guardião anterior ou o próprio Guardião que a aplicou.
 
 ## Executar localmente
 

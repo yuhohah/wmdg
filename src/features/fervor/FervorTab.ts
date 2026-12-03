@@ -12,6 +12,7 @@ export interface FervorTabOptions {
   audio: AudioManager;
   triggerHaptic: (pattern: number | number[]) => void;
   onUpgradePurchased?: () => void;
+  onPreferenceChanged?: () => void;
 }
 
 interface FervorCardRefs {
@@ -38,7 +39,10 @@ export class FervorTab {
     this.automation = new AutomationToggle('auto-fervor', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_ritual_relic_automation'),
       isEnabled: () => options.gameState.autoFervorEnabled,
-      setEnabled: enabled => { options.gameState.autoFervorEnabled = enabled; },
+      setEnabled: enabled => {
+        options.gameState.autoFervorEnabled = enabled;
+        options.onPreferenceChanged?.();
+      },
     });
     this.bulkToggle = new AutomationToggle('bulk-fervor', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_memoria_selos'),
@@ -47,6 +51,7 @@ export class FervorTab {
         options.gameState.bulkFervorEnabled = enabled;
         this.renderList();
         this.updateButtonStates();
+        options.onPreferenceChanged?.();
       },
     });
     this.initElements();

@@ -177,9 +177,9 @@ Com proteção insuficiente, qualquer erro é fatal, sem essas reduções. O dan
 
 ### Resultado e revanche
 
-HP do boss em zero concede vitória e recompensa permanente. Integridade da Esfera em zero encerra em derrota; na campanha aplica maldição de 20 segundos, reduzindo Fé/s e Fervor/s em 25%. Recuar não aplica maldição. A interface mostra um breve clímax visual. Na vitória, a Encarnação conduz os Fiéis de volta ao Pátio antes de retornar ao altar; na derrota, um aviso indica a prontidão e recomenda acumular Gnose total para aumentar a proteção.
+HP do boss em zero concede vitória e recompensa permanente. Integridade da Esfera em zero encerra em derrota; a partir de Hades (inclusive em revanches), cada derrota aplica +1 acúmulo de **Maldição dos Guardiões** (até `5/5`), que reduz o dano causado ao Guardião, aumenta o dano por erro até o estilhaçamento instantâneo em `5/5` e acelera os ataques. A maldição é purificada ao derrotar o Guardião anterior ou o próprio Guardião que a aplicou; Anúbis não aplica acúmulos e recuar não aplica maldição. A interface mostra um breve clímax visual. Na vitória, a Encarnação conduz os Fiéis de volta ao Pátio antes de retornar ao altar; na derrota, um aviso indica a prontidão e recomenda acumular Gnose total para aumentar a proteção.
 
-**Relembrar Duelo** repete Guardiões já subjugados, sem recompensas duplicadas nem maldição por derrota. Vitórias registram o melhor tempo. A conclusão de campanha usada pelo benchmark exige os 18 nós, o Avatar Solar e vitórias sobre Caos Primordial e o Demiurgo. Não há sistema de New Game+ implementado.
+**Relembrar Duelo** repete Guardiões já subjugados e registra o melhor tempo de subjugação na vitória, sem duplicar recompensas permanentes; derrotas a partir de Hades continuam acumulando **Maldição dos Guardiões** (até `5/5`), permitindo purificar a maldição e desbloquear conquistas ligadas à purificação e à maldição máxima. A conclusão de campanha usada pelo benchmark exige os 18 nós, o Avatar Solar e vitórias sobre Caos Primordial e o Demiurgo. Não há sistema de New Game+ implementado.
 
 ## Conquistas, salvamento e ausência
 

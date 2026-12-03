@@ -221,3 +221,27 @@
     max-width: calc(100vw - 16px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
   }
 }
+
+.cult-dialog .cult-dialog-feedback {
+  margin: -8px 0 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(212, 175, 55, 0.45);
+  background: rgba(20, 16, 28, 0.72);
+  color: #f6dc9a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cult-dialog .cult-dialog-feedback.is-error {
+  border-color: rgba(248, 113, 113, 0.65);
+  color: #fecaca;
+}
+
+.cult-dialog .cult-dialog-feedback:empty {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+

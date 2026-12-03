@@ -15,6 +15,7 @@ export interface FollowersTabOptions {
   spawnFloatingText: (x: number, y: number, text: string) => void;
   onFollowersChanged?: () => void;
   grantMiracle: (clientX: number, clientY: number) => number;
+  onPreferenceChanged?: () => void;
 }
 
 export class FollowersTab {
@@ -38,7 +39,10 @@ export class FollowersTab {
     this.automation = new AutomationToggle('auto-followers', {
       isUnlocked: () => options.gameState.hasGnoseUpgrade('gn_automation'),
       isEnabled: () => options.gameState.autoFollowersEnabled,
-      setEnabled: enabled => { options.gameState.autoFollowersEnabled = enabled; },
+      setEnabled: enabled => {
+        options.gameState.autoFollowersEnabled = enabled;
+        options.onPreferenceChanged?.();
+      },
     });
     this.initElements();
     this.bindEvents();

@@ -184,6 +184,11 @@ export class TestMenu {
       this.game.followersTab.arena.setSpeedMultiplier(speed);
     }
 
+    // Apply to BossBattleModal
+    if (this.game.gnoseTab?.bossBattleModal) {
+      this.game.gnoseTab.bossBattleModal.setSpeedMultiplier(speed);
+    }
+
     // Update UI highlights
     this.speedButtons.forEach((btn, s) => {
       if (s === speed) {
@@ -331,6 +336,7 @@ export class TestMenu {
               <button class="test-btn test-action-btn test-highlight" data-action="unlock-all">Desbloquear Todas as Mecânicas</button>
               <button class="test-btn test-action-btn test-highlight" data-action="advance-incarnation">Evoluir Encarnação (+1)</button>
               <button class="test-btn test-action-btn" data-action="trigger-miracle">Disparar Pedido de Milagre</button>
+              <button type="button" class="test-btn test-action-btn" data-action="practice-demiurge">Testar combate do Demiurgo</button>
               <button class="test-btn test-action-btn test-danger" data-action="reset-progress">Resetar Todo o Progresso</button>
             </div>
           </div>
@@ -617,6 +623,22 @@ export class TestMenu {
     }
 
     switch (action) {
+      case 'practice-demiurge':
+        if (
+          document.body.classList.contains('is-playing') &&
+          this.game.gnoseTab?.bossBattleModal.openForBoss('boss_demiurge', { isPractice: true })
+        ) {
+          this.setSpeed(1);
+          this.close();
+        } else {
+          this.game.notifications?.showCustomPopup(
+            'Treino indisponível',
+            'O treino requer um culto ativo e nenhuma batalha em andamento.',
+            'warning',
+            'MENU DEV'
+          );
+        }
+        break;
       case 'run-progression-benchmark': {
         const container = this.overlayEl?.querySelector<HTMLElement>('#benchmark-results-container');
         const btn = this.overlayEl?.querySelector<HTMLButtonElement>('#run-benchmark-btn');

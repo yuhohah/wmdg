@@ -251,7 +251,12 @@ export class EndingRitual {
   }));
   private actorPool: GroundActorEntry[] = [];
   private actorQueue: GroundActorEntry[] = [];
-  private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  private reducedMotionQuery =
+    typeof window !== 'undefined' ? window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null : null;
+
+  private isReducedMotion(): boolean {
+    return Boolean(this.reducedMotionQuery?.matches);
+  }
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -316,7 +321,7 @@ export class EndingRitual {
       const rawDelta = frameSec === 0 ? 1 / getVisualFps() : frameSec;
       const dt = clamp(rawDelta, 0, 0.1);
       this.elapsed += dt;
-      if (!this.reducedMotion) {
+      if (!this.isReducedMotion()) {
         this.sphereMotion.advance(dt);
       }
       const moment = ritualMoment(this.elapsed);
@@ -447,12 +452,13 @@ export class EndingRitual {
     if (moment.phase === 'silence' || moment.phase === 'complete') return;
 
     const t = this.elapsed;
-    const arrival = this.reducedMotion ? 1 : moment.arrival;
+    const reduced = this.isReducedMotion();
+    const arrival = reduced ? 1 : moment.arrival;
     const seal = moment.seal;
     const apotheosis = moment.apotheosis;
     const disappearance = moment.disappearance;
     const fade = 1 - disappearance;
-    const converge = this.reducedMotion ? 0 : disappearance * 0.78;
+    const converge = reduced ? 0 : disappearance * 0.78;
 
     const compact = width < 800;
     const cx = width * 0.5;
@@ -460,9 +466,12 @@ export class EndingRitual {
     const rx = Math.min(width * (compact ? 0.36 : 0.315), height * 0.45);
     const ry = Math.min(width * (compact ? 0.19 : 0.165), height * (compact ? 0.155 : 0.165));
 
-    const floatY = this.reducedMotion ? 0 : Math.sin(t * 1.15) * 4.5;
-    const sphereBaseY = cy - ry * 0.58 - seal * (compact ? 22 : 28) + floatY;
-    const sphereSize = (compact ? 74 : 84) + seal * (compact ? 26 : 34) - disappearance * 42;
+    const floatY = reduced ? 0 : Math.sin(t * 1.15) * 4.5;
+    const sphereBaseY =
+      cy - ry * 0.58 - (reduced ? (compact ? 16 : 20) : seal * (compact ? 22 : 28)) + floatY;
+    const sphereSize = reduced
+      ? compact ? 84 : 96
+      : (compact ? 74 : 84) + seal * (compact ? 26 : 34) - disappearance * 42;
 
     ctx.save();
 
@@ -478,7 +487,7 @@ export class EndingRitual {
     let slotIdx = 0;
 
     // Solar Avatar (West of the Altar, leading humanity)
-    const solarProgress = this.reducedMotion ? 1 : smootherstep((t - 0.35) / 5.5);
+    const solarProgress = reduced ? 1 : smootherstep((t - 0.35) / 5.5);
     const solarStartX = cx - width * 0.58;
     const solarStartY = nodePositions.solar.y + height * 0.16;
     let solarX = solarStartX + (nodePositions.solar.x - solarStartX) * solarProgress;
@@ -507,7 +516,7 @@ export class EndingRitual {
     for (let i = 0; i < this.bossSprites.length; i++) {
       const { spec } = this.bossSprites[i];
       const target = nodePositions[spec.slot];
-      const actorProgress = this.reducedMotion
+      const actorProgress = reduced
         ? 1
         : smootherstep((t - spec.arrivalDelay) / spec.arrivalDuration);
 
@@ -518,7 +527,7 @@ export class EndingRitual {
 
       // Gentle serpentine S-curve on arrival for Demiurge, crisp cardinal march for Guardians
       const arcBend =
-        spec.slot === 'demiurge' && !this.reducedMotion
+        spec.slot === 'demiurge' && !reduced
           ? Math.sin(actorProgress * Math.PI) * -26
           : 0;
       let bx = startX + (target.x - startX) * actorProgress;
@@ -568,7 +577,7 @@ export class EndingRitual {
       const innerRing = i % 2 === 0;
       const baseAngle = (i / devoteeCount) * Math.PI * 2 + (innerRing ? 0.06 : -0.06);
       const devDelay = (i % 7) * 0.14;
-      const devProgress = this.reducedMotion ? 1 : smootherstep((t - devDelay) / 5.6);
+      const devProgress = reduced ? 1 : smootherstep((t - devDelay) / 5.6);
       const spiralAngle = baseAngle + (1 - devProgress) * (innerRing ? 0.38 : -0.32);
       const ringScale = (innerRing ? 1.18 : 1.34) + (1 - devProgress) * 1.35;
 
@@ -630,14 +639,14 @@ export class EndingRitual {
     );
 
     // 6. Quiet ascending sparks & vanishing astral convergence spiral
-    if (!this.reducedMotion) {
+    if (!reduced) {
       this.drawAstralParticles(ctx, cx, cy, sphereBaseY, rx, ry, t, seal, disappearance, fade);
     }
 
     ctx.restore();
 
     // Final pinpoint star lingering briefly as the sanctuary dissolves into the void
-    if (disappearance > 0.55) {
+    if (!reduced && disappearance > 0.55) {
       const starPulse = Math.sin(clamp((disappearance - 0.55) / 0.45) * Math.PI);
       if (starPulse > 0.01) {
         this.drawCrossStar(ctx, cx, sphereBaseY, 16 * starPulse, `rgba(221, 201, 154, ${0.85 * starPulse})`);
@@ -667,10 +676,11 @@ export class EndingRitual {
     seal: number,
     fade: number
   ): void {
-    const glowRadius = Math.max(width, height) * (0.36 + seal * 0.12);
+    const reduced = this.isReducedMotion();
+    const glowRadius = Math.max(width, height) * (0.36 + (reduced ? 0.08 : seal * 0.12));
     const bgGlow = ctx.createRadialGradient(cx, sphereY + 24, 8, cx, sphereY + 24, glowRadius);
-    bgGlow.addColorStop(0, `rgba(38, 36, 48, ${(0.28 + seal * 0.24) * fade})`);
-    bgGlow.addColorStop(0.45, `rgba(20, 22, 31, ${(0.18 + seal * 0.12) * fade})`);
+    bgGlow.addColorStop(0, `rgba(38, 36, 48, ${(0.28 + (reduced ? 0.14 : seal * 0.24)) * fade})`);
+    bgGlow.addColorStop(0.45, `rgba(20, 22, 31, ${(0.18 + (reduced ? 0.08 : seal * 0.12)) * fade})`);
     bgGlow.addColorStop(1, 'rgba(9, 10, 15, 0)');
     ctx.fillStyle = bgGlow;
     ctx.fillRect(0, 0, width, height);
@@ -680,7 +690,7 @@ export class EndingRitual {
       const s = STARS[i];
       const sx = s.u * width;
       const sy = s.v * height * 0.86;
-      const twinkle = this.reducedMotion ? 0.75 : 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
+      const twinkle = reduced ? 0.75 : 0.45 + 0.55 * Math.sin(t * s.speed + s.phase);
       const alpha = starAlphaBase * twinkle * 0.72;
       if (alpha <= 0.02) continue;
 
@@ -733,7 +743,7 @@ export class EndingRitual {
 
     // Fine degree tick marks between rings 1.0 and 1.09
     const tickCount = Math.floor(64 * arrival);
-    const spin = this.reducedMotion ? 0 : t * 0.022;
+    const spin = this.isReducedMotion() ? 0 : t * 0.022;
     ctx.strokeStyle = '#8b8f99';
     ctx.lineWidth = 0.8;
     ctx.globalAlpha = fade * 0.45;
@@ -865,7 +875,7 @@ export class EndingRitual {
     ctx.setLineDash([]);
 
     // Flowing luminous motes streaming along the quadratic Bézier toward the Sphere
-    if (!this.reducedMotion) {
+    if (!this.isReducedMotion()) {
       for (let m = 0; m < 3; m++) {
         const u = (t * 0.42 + phaseOffset + m / 3) % 1;
         const inv = 1 - u;
@@ -895,7 +905,8 @@ export class EndingRitual {
     t: number
   ): void {
     const isDemiurge = spec.slot === 'demiurge';
-    const walking = actorProgress < 0.995 && !this.reducedMotion;
+    const reduced = this.isReducedMotion();
+    const walking = actorProgress < 0.995 && !reduced;
     const ritualSheet = sprites.attacks[spec.ritualAttackIndex] ?? sprites.idle;
     const ready = (img?: HTMLImageElement): img is HTMLImageElement =>
       Boolean(img && img.complete && img.naturalWidth >= BOSS_SRC_W);
@@ -933,11 +944,10 @@ export class EndingRitual {
     let frame = 0;
     let channelingGlow = 0;
 
-    if (this.reducedMotion) {
+    if (reduced) {
       if (isDemiurge && seal > 0.2) {
         sheet = ritualSheet;
         frame = 8;
-        channelingGlow = 0.65;
       } else if (seal > 0.2 && ready(sprites.reverence)) {
         sheet = sprites.reverence;
         frame = bossSheetFrameCount(sprites.reverence) - 1;
@@ -1023,7 +1033,7 @@ export class EndingRitual {
     const drawW = BOSS_SRC_W * drawScale;
     const drawH = BOSS_SRC_H * drawScale;
     const breathY =
-      !walking && !this.reducedMotion ? Math.sin(t * 1.5 + spec.arrivalDelay * 4) * 2.2 : 0;
+      !walking && !reduced ? Math.sin(t * 1.5 + spec.arrivalDelay * 4) * 2.2 : 0;
 
     ctx.save();
     ctx.globalAlpha = fade;
@@ -1036,7 +1046,11 @@ export class EndingRitual {
 
     // Celestial aura behind Demiurge (or subtle domain halo behind Guardians during channeling)
     if (isDemiurge || channelingGlow > 0.04) {
-      const auraStrength = isDemiurge ? 0.24 + channelingGlow * 0.36 + seal * 0.16 : channelingGlow * 0.32;
+      const auraStrength = isDemiurge
+        ? reduced
+          ? 0.24 + seal * 0.14
+          : 0.24 + channelingGlow * 0.36 + seal * 0.16
+        : channelingGlow * 0.32;
       const auraR = isDemiurge ? 76 : 56;
       const grad = ctx.createRadialGradient(x, y - drawH * 0.48, 6, x, y - drawH * 0.48, auraR);
       grad.addColorStop(
@@ -1054,18 +1068,19 @@ export class EndingRitual {
 
       // Etched Sun & Moon sigil halo behind Demiurge's raised staff
       if (isDemiurge && seal > 0.1) {
+        const haloFade = reduced ? clamp((seal - 0.1) / 0.35) : 1;
         ctx.save();
         ctx.translate(x, y - drawH * 0.62 + breathY);
-        if (!this.reducedMotion) ctx.rotate(-t * 0.18);
-        ctx.strokeStyle = `rgba(221, 201, 154, ${(0.28 + channelingGlow * 0.4) * fade})`;
+        if (!reduced) ctx.rotate(-t * 0.18);
+        ctx.strokeStyle = `rgba(221, 201, 154, ${(reduced ? 0.26 * haloFade : 0.28 + channelingGlow * 0.4) * fade})`;
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(0, 0, 26 + channelingGlow * 6, 0, Math.PI * 2);
+        ctx.arc(0, 0, reduced ? 26 : 26 + channelingGlow * 6, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.strokeStyle = `rgba(184, 178, 224, ${(0.25 + channelingGlow * 0.38) * fade})`;
+        ctx.strokeStyle = `rgba(184, 178, 224, ${(reduced ? 0.24 * haloFade : 0.25 + channelingGlow * 0.38) * fade})`;
         ctx.setLineDash([3, 4]);
         ctx.beginPath();
-        ctx.arc(0, 0, 33 + channelingGlow * 8, 0, Math.PI * 2);
+        ctx.arc(0, 0, reduced ? 33 : 33 + channelingGlow * 8, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1113,23 +1128,25 @@ export class EndingRitual {
     fade: number,
     t: number
   ): void {
-    const walking = progress < 0.995 && !this.reducedMotion;
-    const levitate = !walking && !this.reducedMotion ? -seal * 8 + Math.sin(t * 1.6) * 3 : 0;
+    const reduced = this.isReducedMotion();
+    const walking = progress < 0.995 && !reduced;
+    const levitate = !walking && !reduced ? -seal * 8 + Math.sin(t * 1.6) * 3 : 0;
 
     ctx.save();
     ctx.globalAlpha = fade;
 
     // Warm solar mandorla underfoot
-    ctx.fillStyle = `rgba(221, 201, 154, ${0.16 + seal * 0.16})`;
+    ctx.fillStyle = `rgba(221, 201, 154, ${0.16 + (reduced ? 0.1 : seal * 0.16)})`;
     ctx.beginPath();
     ctx.ellipse(x, y, 30, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Radiant solar halo behind head/shoulders
     if (seal > 0.05) {
-      const haloR = 48 + apotheosis * 10;
+      const haloFade = reduced ? clamp((seal - 0.05) / 0.35) : 1;
+      const haloR = reduced ? 48 : 48 + apotheosis * 10;
       const grad = ctx.createRadialGradient(x, y - 68 + levitate, 4, x, y - 68 + levitate, haloR);
-      grad.addColorStop(0, `rgba(246, 220, 154, ${(0.28 + seal * 0.24) * fade})`);
+      grad.addColorStop(0, `rgba(246, 220, 154, ${(reduced ? 0.26 * haloFade : 0.28 + seal * 0.24) * fade})`);
       grad.addColorStop(1, 'rgba(9, 10, 15, 0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
@@ -1138,11 +1155,11 @@ export class EndingRitual {
 
       ctx.save();
       ctx.translate(x, y - 68 + levitate);
-      if (!this.reducedMotion) ctx.rotate(t * 0.16);
-      ctx.strokeStyle = `rgba(221, 201, 154, ${(0.32 + seal * 0.3) * fade})`;
+      if (!reduced) ctx.rotate(t * 0.16);
+      ctx.strokeStyle = `rgba(221, 201, 154, ${(reduced ? 0.34 * haloFade : 0.32 + seal * 0.3) * fade})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(0, 0, 24 + seal * 4, 0, Math.PI * 2);
+      ctx.arc(0, 0, reduced ? 26 : 24 + seal * 4, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -1159,7 +1176,7 @@ export class EndingRitual {
         sheet = this.solar.walkDown;
         frame = Math.floor(t / 0.1) % INCARNATION_FRAMES;
       }
-    } else if (!this.reducedMotion) {
+    } else if (!reduced) {
       if (seal > 0.05 && ready(this.solar.channel)) {
         sheet = this.solar.channel;
         frame = Math.floor(t / INCARNATION_CHANNEL_FRAME_SEC) % INCARNATION_FRAMES;
@@ -1208,20 +1225,23 @@ export class EndingRitual {
     fade: number,
     t: number
   ): void {
-    const walking = progress < 0.995 && !this.reducedMotion;
+    const reduced = this.isReducedMotion();
+    const walking = progress < 0.995 && !reduced;
     const prayerStart = RITUAL_CUES.invocation - 0.6 + (index % 7) * 0.14;
     const rawPrayerSec = Math.max(0, t - prayerStart);
-    const inGratitude = t >= RITUAL_CUES.gratitude - 0.5;
+    const inGratitude = !reduced && t >= RITUAL_CUES.gratitude - 0.5;
     // Kneel (rezar) -> sustained prayer (rezar-loop) during invocation, then cycle illumination during gratitude
-    const prayerSec = inGratitude
-      ? PRAYER_DURATION + (((t - (RITUAL_CUES.gratitude - 0.5) + index * 0.23) * 0.55) % BLESSING_DURATION)
-      : rawPrayerSec;
+    const prayerSec = reduced
+      ? PRAYER_DURATION
+      : inGratitude
+        ? PRAYER_DURATION + (((t - (RITUAL_CUES.gratitude - 0.5) + index * 0.23) * 0.55) % BLESSING_DURATION)
+        : rawPrayerSec;
     const anim = followerAnimationFrame(
       walking ? 'walk' : 'pray',
-      t * 8.5 + index * 0.7,
-      this.reducedMotion ? 1.2 : prayerSec,
-      !inGratitude,
-      t * 6 + index,
+      reduced ? 0 : t * 8.5 + index * 0.7,
+      prayerSec,
+      reduced ? true : !inGratitude,
+      reduced ? 0 : t * 6 + index,
       walkDir
     );
     const tierSheets = this.followers[tier];
@@ -1262,17 +1282,22 @@ export class EndingRitual {
     fade: number
   ): void {
     if (sphereSize <= 2) return;
+    const reduced = this.isReducedMotion();
     ctx.save();
     ctx.globalAlpha = fade;
 
-    const ringRadius = sphereSize * (0.72 + seal * 0.16) * (1 - disappearance * 0.35);
-    const armillaryWake = clamp(arrival * 0.65 + seal * 0.85);
+    const ringRadius = reduced
+      ? sphereSize * 0.82
+      : sphereSize * (0.72 + seal * 0.16) * (1 - disappearance * 0.35);
+    const armillaryWake = reduced ? 1 : clamp(arrival * 0.65 + seal * 0.85);
 
     // Engraved solar corona & 12-point compass rays behind the Sphere
-    const coronaR = sphereSize * (1.25 + seal * 0.45 + apotheosis * 0.2);
+    const coronaR = reduced
+      ? sphereSize * 1.35
+      : sphereSize * (1.25 + seal * 0.45 + apotheosis * 0.2);
     const corona = ctx.createRadialGradient(cx, sphereY, sphereSize * 0.16, cx, sphereY, coronaR);
-    corona.addColorStop(0, `rgba(246, 226, 175, ${(0.34 + seal * 0.28) * fade})`);
-    corona.addColorStop(0.45, `rgba(185, 155, 86, ${(0.16 + seal * 0.14) * fade})`);
+    corona.addColorStop(0, `rgba(246, 226, 175, ${(reduced ? 0.3 : 0.34 + seal * 0.28) * fade})`);
+    corona.addColorStop(0.45, `rgba(185, 155, 86, ${(reduced ? 0.14 : 0.16 + seal * 0.14) * fade})`);
     corona.addColorStop(1, 'rgba(9, 10, 15, 0)');
     ctx.fillStyle = corona;
     ctx.beginPath();
@@ -1280,16 +1305,17 @@ export class EndingRitual {
     ctx.fill();
 
     if (seal > 0.05) {
+      const rayAlphaScale = reduced ? clamp((seal - 0.05) / 0.35) : seal;
       ctx.save();
       ctx.translate(cx, sphereY);
-      if (!this.reducedMotion) ctx.rotate(t * 0.06);
+      if (!reduced) ctx.rotate(t * 0.06);
       const rayCount = 12;
       for (let i = 0; i < rayCount; i++) {
         const a = (i / rayCount) * Math.PI * 2;
         const inner = ringRadius * 0.92;
-        const outer = ringRadius * (i % 2 === 0 ? 1.48 + apotheosis * 0.2 : 1.22);
+        const outer = ringRadius * (i % 2 === 0 ? (reduced ? 1.48 : 1.48 + apotheosis * 0.2) : 1.22);
         ctx.strokeStyle = i % 2 === 0 ? '#ddc99a' : '#979ba5';
-        ctx.globalAlpha = fade * seal * (i % 2 === 0 ? 0.42 : 0.24);
+        ctx.globalAlpha = fade * rayAlphaScale * (i % 2 === 0 ? 0.42 : 0.24);
         ctx.lineWidth = i % 2 === 0 ? 1.1 : 0.75;
         ctx.beginPath();
         ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
@@ -1300,7 +1326,7 @@ export class EndingRitual {
     }
 
     // 3D Armillary ring definitions (back arcs drawn BEFORE Sphere, front arcs drawn AFTER Sphere)
-    const spin = this.reducedMotion ? 0.6 : t;
+    const spin = reduced ? 0.6 : t;
     const rings = [
       {
         r: ringRadius * 1.02,

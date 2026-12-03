@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Cult of the Sphere | Gravação do trailer</title>
+  <style>
+    :root { color-scheme: dark; font: 1rem/1.5 system-ui, sans-serif; background: #100e11; color: #fff5e1; }
+    body { margin: 0; }
+    iframe { position: fixed; inset: 0; border: 0; width: 100%; height: 100%; }
+    main { position: relative; margin: 4vh auto; max-width: 34rem; padding: 1.5rem; background: #201b20; border: 1px solid #82704f; border-radius: .5rem; }
+    select, button { padding: .5rem; margin: .25rem 0; font: inherit; }
+    a { color: #f4d497; }
+    #estado { min-height: 1.5em; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Gravação do trailer</h1>
+    <label for="cena">Tomada</label>
+    <select id="cena"></select>
+    <p>Na tomada de Anúbis, clique no prato com o maior número. As outras tomadas rodam sozinhas.</p>
+    <button id="captura" type="button">Compartilhar esta aba para gravar</button>
+    <button id="rodar" type="button">Ensaiar sem gravar</button>
+    <p id="estado" role="status"></p>
+    <ul id="arquivos" aria-label="Tomadas disponíveis para baixar"></ul>
+  </main>
+  <script type="module" src="./gravacao.js"></script>
+</body>
+</html>

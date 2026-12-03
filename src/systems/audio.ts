@@ -9,8 +9,8 @@ export interface AudioPreferences {
 
 export type MusicTrackMode = 'background' | 'boss';
 
-export const BACKGROUND_MUSIC_SRC = '/assets/background_music.mp3';
-export const BOSS_BATTLE_MUSIC_SRC = '/assets/boss_battle.mp3';
+export const BACKGROUND_MUSIC_SRC = `${import.meta.env.BASE_URL}assets/background_music.mp3`;
+export const BOSS_BATTLE_MUSIC_SRC = `${import.meta.env.BASE_URL}assets/boss_battle.mp3`;
 
 export class AudioManager {
   private audioCtx: AudioContext | null = null;

@@ -46,9 +46,20 @@ function capResource(gs: GameStateManager, limit: number): void {
     case 4: gs.gnosePoints = Math.min(gs.gnosePoints, limit); break;
   }
 }
+const PHASE_EPS = 1e-9;
+
+function skipEmptyTargets(gs: GameStateManager): void {
+  const d = gs.demiurge;
+  while (d.phase === 'walking' && d.target < 4 && amount(gs) <= 0) {
+    d.target++;
+    d.elapsed = 0;
+  }
+}
+
 /** Only advanced during visible play; offline recovery never consumes the player's response window. */
 export function tickDemiurge(gs: GameStateManager, seconds: number): void {
   const d = gs.demiurge;
+  skipEmptyTargets(gs);
   let remaining = Math.max(0, seconds);
   while (remaining > 0 && ['walking', 'draining', 'dying'].includes(d.phase)) {
     const dt = Math.min(remaining, 0.1);
@@ -57,13 +68,29 @@ export function tickDemiurge(gs: GameStateManager, seconds: number): void {
     if (d.phase === 'dying') {
       if (d.elapsed >= 1.7) d.phase = 'defeated';
     } else if (d.phase === 'walking') {
-      if (d.elapsed >= 2) { d.phase = 'draining'; d.elapsed = 0; d.initialResource = amount(gs); }
+      if (d.elapsed >= 2 - PHASE_EPS) {
+        if (d.target < 4 && amount(gs) <= 0) {
+          skipEmptyTargets(gs);
+        } else {
+          d.phase = 'draining';
+          d.elapsed = 0;
+          d.initialResource = amount(gs);
+        }
+      }
     } else {
-      capResource(gs, d.initialResource * Math.max(0, 1 - d.elapsed / 4));
-      if (amount(gs) <= 0) {
+      const drainComplete = d.elapsed >= 4 - PHASE_EPS;
+      capResource(gs, d.initialResource * (drainComplete ? 0 : Math.max(0, 1 - d.elapsed / 4)));
+      if (d.target === 4) {
+        if (drainComplete) {
+          gs.gnosePoints = 0;
+          d.elapsed = 0;
+          d.phase = 'lost';
+        }
+      } else if (drainComplete || amount(gs) <= 0) {
         d.elapsed = 0;
-        if (d.target === 4) d.phase = 'lost';
-        else { d.target++; d.phase = 'walking'; }
+        d.target++;
+        d.phase = 'walking';
+        skipEmptyTargets(gs);
       }
     }
   }

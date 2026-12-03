@@ -58,6 +58,7 @@ export interface SaveData {
     nerdsEnabled?: boolean;
     hideGuidance?: boolean;
     showHotkeys?: boolean;
+    hapticsEnabled?: boolean;
     targetFps?: 30 | 60;
     convertMaxUnlocked?: boolean;
     bulkFervorEnabled?: boolean;
@@ -89,7 +90,7 @@ export function isValidSaveData(value: unknown): value is SaveData {
   if (!integer(stats.totalClicks) || !integer(stats.incarnationStage) || stats.incarnationStage === 0) return false;
   if (!['fervorPeakThisRun', 'relicPeakThisRun', 'totalFervorGenerated', 'totalRelicsGenerated', 'incarnationBoostTimer', 'gameStartedAtMs']
     .every(key => optional(stats, key, nonnegative))) return false;
-  if (!['hasSeenIntro', 'nerdsEnabled', 'hideGuidance', 'showHotkeys', 'convertMaxUnlocked', 'bulkFervorEnabled', 'bulkRelicsEnabled'].every(key => optional(stats, key, v => typeof v === 'boolean'))) return false;
+  if (!['hasSeenIntro', 'nerdsEnabled', 'hideGuidance', 'showHotkeys', 'hapticsEnabled', 'convertMaxUnlocked', 'bulkFervorEnabled', 'bulkRelicsEnabled'].every(key => optional(stats, key, v => typeof v === 'boolean'))) return false;
   if (!optional(stats, 'targetFps', v => v === 30 || v === 60)) return false;
   if (!optional(stats, 'seenCardTutorials', strings) || !optional(stats, 'campaignEnding', v => typeof v === 'string' && ['pending', 'completed', 'freeplay'].includes(v))) return false;
   for (const [key, field] of [['followers', 'count'], ['fervorUpgrades', 'level'], ['relicUpgrades', 'level']]) {
@@ -100,7 +101,7 @@ export function isValidSaveData(value: unknown): value is SaveData {
   if (value.gnose !== undefined) {
     if (!record(value.gnose)) return false;
     const gnose = value.gnose;
-    if (!['gnosePoints', 'totalGnoseEarned', 'bossCurseTimerSec', 'automationAccumulatorSec', 'autoFollowersBudget', 'autoFervorBudget']
+    if (!['gnosePoints', 'totalGnoseEarned', 'bossCurseTimerSec', 'automationAccumulatorSec', 'sphereAutoAccumulatorSec', 'autoFollowersBudget', 'autoFervorBudget']
       .every(key => optional(gnose, key, nonnegative)) || !optional(gnose, 'gnoseResets', integer)) return false;
     if (!optional(gnose, 'bossCurseStacks', integer) || !optional(gnose, 'bossCurseBossId', v => v === null || typeof v === 'string')) return false;
     if (!['unlockedUpgrades', 'defeatedBosses', 'maxCurseDefeatedBosses'].every(key => optional(gnose, key, strings))) return false;
@@ -276,6 +277,7 @@ export interface SaveStateHost {
   seenCardTutorials: Set<string>;
   hideGuidance: boolean;
   showHotkeys: boolean;
+  hapticsEnabled: boolean;
   targetFps: 30 | 60;
   convertMaxUnlocked: boolean;
   bulkFervorEnabled: boolean;
@@ -341,6 +343,7 @@ export function buildSaveDataFromState(state: SaveStateHost): SaveData {
       seenCardTutorials: Array.from(state.seenCardTutorials),
       hideGuidance: state.hideGuidance,
       showHotkeys: state.showHotkeys,
+      hapticsEnabled: state.hapticsEnabled,
       targetFps: state.targetFps,
       convertMaxUnlocked: state.isConvertMaxUnlocked(),
       bulkFervorEnabled: state.bulkFervorEnabled,
@@ -424,6 +427,7 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
   state.nerdsEnabled = save.stats.nerdsEnabled === true;
   state.hideGuidance = save.stats.hideGuidance === true;
   state.showHotkeys = save.stats.showHotkeys !== false;
+  state.hapticsEnabled = save.stats.hapticsEnabled !== false;
   if (save.stats.targetFps === 60 || save.stats.targetFps === 30) {
     state.targetFps = save.stats.targetFps;
   }
@@ -470,14 +474,6 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
     state.bestRelicsToGet,
     Number.isFinite(save.stats.totalRelicsGenerated) ? save.stats.totalRelicsGenerated! : 0
   );
-
-  if (Array.isArray(save.achievements)) {
-    state.achievements.forEach((a) => {
-      a.unlocked = a.id.startsWith('ach_click_')
-        ? a.check(state.getSnapshot())
-        : save.achievements.includes(a.id) || (a.id.startsWith('ach_f_') && a.check(state.getSnapshot()));
-    });
-  }
 
   if (save.gnose) {
     state.gnosePoints = typeof save.gnose.gnosePoints === 'number' ? Math.max(0, save.gnose.gnosePoints) : 0;
@@ -585,13 +581,6 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
     state.bossCurseStacks = 0;
     state.bossCurseBossId = null;
   }
-  if (Array.isArray(save.achievements)) {
-    state.achievements.forEach((a) => {
-      if (a.id.startsWith('ach_curse_') && a.check(state.getSnapshot())) {
-        a.unlocked = true;
-      }
-    });
-  }
 
   if (Array.isArray(save.relicUpgrades)) {
     save.relicUpgrades.forEach((savedItem) => {
@@ -607,6 +596,19 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
 
   if (state.hasGnoseUpgrade('gn_bencao_eterna') && state.isIncarnationUnlocked()) {
     state.incarnationBoostTimer = state.getMaxIncarnationBoost();
+  }
+
+  if (Array.isArray(save.achievements)) {
+    const savedIds = new Set(save.achievements);
+    const snapshot = state.getSnapshot();
+    state.achievements.forEach((a) => {
+      a.unlocked =
+        savedIds.has(a.id) ||
+        ((a.id.startsWith('ach_click_') ||
+          a.id.startsWith('ach_f_') ||
+          a.id.startsWith('ach_curse_')) &&
+          a.check(snapshot));
+    });
   }
 }
 

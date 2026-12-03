@@ -107,7 +107,7 @@ export const GNOSE_BOSSES: GnoseBoss[] = [
     riftWindowSec: 1.65,
     altarDamageOnMiss: 46,
     altarPressurePerSec: 1.65,
-    readinessGnose: 500000,
+    readinessGnose: 25000,
     rewardName: 'Selo da Criação (Apoteose)',
     rewardDesc: 'Rompe o Selo do Tier IV da Gnose, concede o título Crepúsculo dos Deuses e multiplica toda a Fé e Fervor por 10×.',
     lore: 'Antes dos deuses, das órbitas e da própria matéria, havia apenas o Caos. O vazio primordial desperta para dissolver a criação. Toda a força reunida pelo culto será posta à prova para que a Esfera imponha ordem ao infinito.',
@@ -118,7 +118,7 @@ export const GNOSE_BOSSES: GnoseBoss[] = [
 /** Final invader shares combat rules without adding a fifth Gnose tier. */
 export const DEMIURGE_BOSS: GnoseBoss = {
   ...GNOSE_BOSSES[3], id: 'boss_demiurge', name: 'Demiurgo', title: 'O Falso Criador',
-  mythology: 'Cosmogonia Gnóstica', symbol: 'eye', maxHp: 2e42,
+  mythology: 'Cosmogonia Gnóstica', symbol: 'eye', maxHp: 2e42, readinessGnose: 500000,
   rewardName: 'Libertação da Criação', rewardDesc: 'Encerra a invasão do Demiurgo e liberta o culto.',
   lore: 'Yaldabaoth abandona os recursos e marcha até a Esfera para reivindicar a criação.',
   faithFervorMult: 1,

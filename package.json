@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "trailer": "vite --host 127.0.0.1 --port 4177 --strictPort --open /scripts/trailer/",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
@@ -12,6 +13,7 @@
     "benchmark": "node scripts/run-benchmark.mjs"
   },
   "devDependencies": {
+    "pngjs": "^7.0.0",
     "typescript": "^5.9.3",
     "vite": "^6.4.5",
     "vitest": "^5.1.1"

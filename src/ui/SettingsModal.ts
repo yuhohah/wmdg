@@ -99,7 +99,7 @@ export class SettingsModal {
   }
 
   private bindEvents(): void {
-    if (import.meta.env.DEV && this.options.onOpenDevMenu) {
+    if (__DEV_MENU_ENABLED__ && this.options.onOpenDevMenu) {
       const systemGroup = document
         .getElementById('settings-heading-system')
         ?.parentElement?.querySelector('.settings-group');
@@ -288,11 +288,16 @@ export class SettingsModal {
     }
   }
 
-  public open(): void {
+  public syncPreferencesUI(): void {
+    if (this.hapticsToggleEl) this.hapticsToggleEl.checked = this.options.isHapticsEnabled?.() ?? true;
     if (this.hideGuidanceEl) this.hideGuidanceEl.checked = this.options.isGuidanceHidden?.() ?? false;
     if (this.showHotkeysToggleEl) this.showHotkeysToggleEl.checked = this.options.isShowHotkeysEnabled?.() ?? true;
     if (this.nerdsToggleEl) this.nerdsToggleEl.checked = this.options.isNerdsEnabled?.() ?? false;
     this.updateFpsUI();
+  }
+
+  public open(): void {
+    this.syncPreferencesUI();
     this.modalEl?.classList.add('open');
     this.updateSaveStatus();
     this.options.onOpen?.();
@@ -305,9 +310,6 @@ export class SettingsModal {
     this.updateMusicUI();
     if (this.sfxVolumeSliderEl) {
       this.sfxVolumeSliderEl.value = String(Math.round(this.options.audio.getSfxVolume() * 100));
-    }
-    if (this.hapticsToggleEl && this.options.isHapticsEnabled) {
-      this.hapticsToggleEl.checked = this.options.isHapticsEnabled();
     }
   }
 

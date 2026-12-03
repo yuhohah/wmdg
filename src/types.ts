@@ -206,6 +206,7 @@ export interface ActiveBossBattle {
   highestPhaseShocked?: 1 | 2 | 3;
   /** True when replaying a previously subjugated Guardian via "Relembrar Duelo" */
   isRematch?: boolean;
+  isPractice?: boolean;
   /** Elapsed combat duration in seconds (for recording Best Subjugation Time) */
   elapsedCombatSec?: number;
   /** Wave counter used to mix normal and special attacks in Phase II */

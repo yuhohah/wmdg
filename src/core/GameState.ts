@@ -135,6 +135,7 @@ export class GameStateManager {
   public nerdsEnabled: boolean = false;
   public hideGuidance: boolean = false;
   public showHotkeys: boolean = true;
+  public hapticsEnabled: boolean = true;
   public targetFps: 30 | 60 = 30;
   public convertMaxUnlocked: boolean = false;
   public bulkFervorEnabled: boolean = false;
@@ -145,7 +146,9 @@ export class GameStateManager {
     boss: GnoseBoss;
     victory: boolean;
     isRematch?: boolean;
+    isPractice?: boolean;
     durationSec?: number;
+    cultReadiness?: number;
     cursePurified?: boolean;
     curseStacks?: number;
   }) => void;
@@ -176,6 +179,8 @@ export class GameStateManager {
     this.nerdsEnabled = false;
     this.hideGuidance = false;
     this.showHotkeys = true;
+    this.hapticsEnabled = true;
+    this.targetFps = 30;
     this.convertMaxUnlocked = false;
     this.bulkFervorEnabled = false;
     this.bulkRelicsEnabled = false;
@@ -324,7 +329,7 @@ export class GameStateManager {
 
   public startBossBattle(
     bossId: string,
-    options?: { awaitProcession?: boolean; isRematch?: boolean }
+    options?: { awaitProcession?: boolean; isRematch?: boolean; isPractice?: boolean }
   ): boolean {
     return startBossBattle(this, bossId, options);
   }
@@ -1352,9 +1357,10 @@ export class GameStateManager {
   }
 
   public isCampaignComplete(): boolean {
-    const finalStage = INCARNATION_STAGES.at(-1)!;
     const finalBoss = GNOSE_BOSSES.find(boss => boss.unlocksTier === 4);
-    return this.demiurge.phase === 'defeated' && this.incarnationStage >= finalStage.stage && !!finalBoss && this.isBossDefeated(finalBoss.id)
+    return this.demiurge.phase === 'defeated'
+      && this.isBossDefeated('boss_demiurge')
+      && !!finalBoss && this.isBossDefeated(finalBoss.id)
       && GNOSE_UPGRADES.every(upgrade => this.hasGnoseUpgrade(upgrade.id));
   }
 

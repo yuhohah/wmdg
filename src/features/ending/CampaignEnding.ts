@@ -10,6 +10,7 @@ export class CampaignEnding {
   private ritual?: EndingRitual;
   private phase: RitualPhase = 'complete';
   private ritualMusic = false;
+  private silencedMusic = false;
   private launcher: HTMLButtonElement;
 
   constructor(private gs: GameStateManager, private save: () => unknown, private canPresent: () => boolean, private audio?: AudioManager) {
@@ -30,7 +31,6 @@ export class CampaignEnding {
 
   public open(tribute = true): void {
     if (this.dialog || !this.canPresent() || !this.gs.isCampaignComplete()) return;
-    if (this.gs.campaignEnding === 'pending' && !this.gs.isCampaignComplete()) return;
     const dialog = document.createElement('dialog');
     this.dialog = dialog;
     dialog.className = 'campaign-ending';
@@ -65,9 +65,14 @@ export class CampaignEnding {
     this.dialog.querySelector<HTMLElement>('.ending-panel')!.hidden = true;
     this.dialog.querySelector<HTMLElement>('.ending-theatre')!.hidden = false;
     this.dialog.querySelector<HTMLElement>('.ending-credits')!.hidden = true;
-    this.setRitualPhase('gathering');
-    this.audio?.playBossBattleMusic();
+    this.silencedMusic = false;
+    if (this.audio?.getActiveTrack() === 'boss') {
+      this.audio.stopBossBattleMusic();
+    } else {
+      this.audio?.playMusic();
+    }
     this.ritualMusic = true;
+    this.setRitualPhase('gathering');
     this.ritual = new EndingRitual(this.dialog.querySelector('canvas')!, phase => this.setRitualPhase(phase));
     this.dialog.querySelector<HTMLButtonElement>('.ending-skip')?.focus({ preventScroll: true });
   }
@@ -77,6 +82,10 @@ export class CampaignEnding {
     this.phase = phase;
     this.dialog.dataset.phase = phase;
     if (phase === 'complete') { this.showChoice(); return; }
+    if (phase === 'silence' && this.ritualMusic) {
+      this.audio?.pauseMusic();
+      this.silencedMusic = true;
+    }
     const caption = this.dialog.querySelector<HTMLElement>('.ending-caption')!;
     const credits = this.dialog.querySelector<HTMLElement>('.ending-credits')!;
     if (phase !== 'vanishing') credits.hidden = phase !== 'gratitude';
@@ -92,7 +101,12 @@ export class CampaignEnding {
   private stopRitual(): void {
     this.ritual?.stop();
     this.ritual = undefined;
-    if (this.ritualMusic) this.audio?.stopBossBattleMusic();
+    if (this.audio?.getActiveTrack() === 'boss') {
+      this.audio.stopBossBattleMusic();
+    } else if (this.ritualMusic && this.silencedMusic && this.audio?.isMusicEnabled()) {
+      this.audio.playMusic();
+    }
+    this.silencedMusic = false;
     this.ritualMusic = false;
   }
 

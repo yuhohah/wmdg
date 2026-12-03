@@ -19,6 +19,7 @@ try {
     { id: 'active', profile: 'active' },
     { id: 'no-miracles', profile: 'active', behavior: { ...ACTIVE_BEHAVIOR, miracleCatchChance: 0 } },
     ...(suite === 'final' ? [
+      { id: 'jogador-normal', profile: 'active', behavior: { parryAccuracy: 0.95 }, purchasePriority: 'comfort', relicPurchasePriority: 'phoenix' },
       { id: 'comfort', profile: 'active', purchasePriority: 'comfort' },
       { id: 'cost', profile: 'active', purchasePriority: 'cost' },
       { id: 'immediate', profile: 'active', resetPolicy: 'immediate' },

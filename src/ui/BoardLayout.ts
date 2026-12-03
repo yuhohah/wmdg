@@ -37,6 +37,7 @@ export interface BoardLayoutHost {
   getPan(): Point;
   panBy(dx: number, dy: number): void;
   getViewport(): HTMLElement;
+  triggerHaptic?: (pattern: number | number[]) => void;
 }
 
 const WORLD_W = 6880;
@@ -177,7 +178,7 @@ export class BoardLayout {
       const { card: pendingCard, e: startEvent } = this.pending;
       this.pending = null;
       onLongPress();
-      navigator.vibrate?.(12);
+      this.host.triggerHaptic?.(12);
       this.startDrag(pendingCard, startEvent);
     }, LONG_PRESS_MS);
     this.pending = { card, e, timer };

@@ -25,7 +25,6 @@ import {
   bossSheetFrameCount,
   loadBossSprites,
   loadIncarnationProcessionSprite,
-  onBossSpriteLoaded,
   resolveBossRenderFrame,
   type BossRenderFrame,
 } from './battle/BossSprites.js';
@@ -87,7 +86,6 @@ export interface BossBattleModalOptions {
 
 export class BossBattleModal {
   private options: BossBattleModalOptions;
-  private boardWorldEl: HTMLElement | null = null;
   private landscapeMediaQuery: MediaQueryList | null = null;
   private worldStageEl: HTMLElement | null = null;
   private worldCanvasEl: HTMLCanvasElement | null = null;
@@ -207,11 +205,6 @@ export class BossBattleModal {
     this.options = options;
     this.initDOM();
     this.bindEvents();
-    onBossSpriteLoaded(() => {
-      if (this.isOpen()) {
-        this.drawWorldScene();
-      }
-    });
   }
 
   public setSpeedMultiplier(mult: number): void {
@@ -331,7 +324,6 @@ export class BossBattleModal {
         this.worldStageEl.style.width = `${this.stageWidth}px`;
         this.worldStageEl.style.height = `${this.stageHeight}px`;
       }
-      if (this.isBattleActive) this.allocateWorldCanvas();
     }
 
     const sphereLocalX = BOSS_SPHERE_CENTER.x - this.stageOriginX;
@@ -358,7 +350,6 @@ export class BossBattleModal {
 
     // World-space Battle Stage anchored around the central Sphere (1740, 854)
     const worldEl = document.getElementById('dodeca-board-world');
-    this.boardWorldEl = worldEl;
     const stage = document.createElement('div');
     stage.id = 'boss-world-stage';
     stage.className = 'boss-world-stage';
@@ -467,6 +458,18 @@ export class BossBattleModal {
     this.combatFeedbackEl = stage.querySelector('#boss-combat-feedback');
     this.combatStatsEl = stage.querySelector('#boss-combat-stats');
     this.retreatBtnEl = stage.querySelector('#btn-boss-retreat');
+    const retreat = this.retreatBtnEl;
+    const worldActions = retreat?.parentElement;
+    const zoomControls = document.querySelector('.board-zoom-controls');
+    if (retreat && worldActions && zoomControls && window.matchMedia) {
+      const phone = window.matchMedia('(max-width: 860px), (pointer: coarse) and (max-height: 600px)');
+      const placeRetreat = () => {
+        if (phone.matches) zoomControls.prepend(retreat);
+        else worldActions.append(retreat);
+      };
+      placeRetreat();
+      phone.addEventListener('change', placeRetreat);
+    }
 
     this.attackDamageEl = stage.querySelector('#boss-attack-damage');
     this.riftsLayerEl = stage.querySelector('#boss-rifts-layer');
@@ -506,9 +509,20 @@ export class BossBattleModal {
       boss,
       victory,
       isRematch,
+      isPractice,
       durationSec,
       cursePurified,
       curseStacks,
+      cultReadiness,
+    }: {
+      boss: GnoseBoss;
+      victory: boolean;
+      isRematch?: boolean;
+      isPractice?: boolean;
+      durationSec?: number;
+      cursePurified?: boolean;
+      curseStacks?: number;
+      cultReadiness?: number;
     }) => {
       this.handleBattleFinished(
         boss,
@@ -516,7 +530,9 @@ export class BossBattleModal {
         isRematch ?? false,
         durationSec ?? 0,
         cursePurified ?? false,
-        curseStacks ?? this.options.gameState.getBossCurseStacks()
+        curseStacks ?? this.options.gameState.getBossCurseStacks(),
+        isPractice,
+        cultReadiness
       );
     };
 
@@ -633,18 +649,38 @@ export class BossBattleModal {
     }
   }
 
-  public openForBoss(bossId: string, options?: { isRematch?: boolean }): boolean {
+  public openForBoss(bossId: string, options?: { isRematch?: boolean; isPractice?: boolean }): boolean {
+    if (this.isOpen()) return false;
     const boss = COMBAT_BOSSES.find((b) => b.id === bossId);
     if (!boss) return false;
 
+    const isPractice = __DEV_MENU_ENABLED__ && options?.isPractice === true;
+    if (isPractice && !document.body.classList.contains('is-playing')) {
+      return false;
+    }
     const started = this.options.gameState.startBossBattle(bossId, {
       awaitProcession: true,
       isRematch: options?.isRematch === true,
+      isPractice,
     });
     if (!started) {
       this.options.audio.playTone(180, 'sawtooth', 0.12);
       return false;
     }
+
+    this.returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.returnFocusEl?.blur();
+
+    const incBox = getElementWorldBox(
+      'incarnation-altar-canvas',
+      { x: 280, y: 530, w: 420, h: 210 },
+      'card-incarnation'
+    );
+    const fBox = getElementWorldBox(
+      'followers-walk-canvas',
+      FOLLOWERS_FALLBACK_BOX,
+      'card-followers'
+    );
 
     this.activeBossIdForScene = bossId;
     this.ritualDial = undefined;
@@ -676,6 +712,7 @@ export class BossBattleModal {
     loadIncarnationProcessionSprite(incarnationStageIndex(this.options.gameState.incarnationStage));
     loadFollowerSprites();
 
+    this.ensureStageBounds(incBox, fBox);
     this.allocateWorldCanvas();
 
     // Mark active battle on body first so Altar & Pátio hide their internal sprites without duplicating
@@ -686,7 +723,7 @@ export class BossBattleModal {
     }
 
     // Initialize world choreography state from exact Altar da Encarnação & Pátio dos Fiéis coordinates
-    this.initBattleChoreography();
+    this.initBattleChoreography(incBox, fBox);
 
     if (this.bossWorldHpLabelEl) this.setText(this.bossWorldHpLabelEl, boss.name.toUpperCase());
     this.attackBtnEl?.setAttribute('aria-label', `Atacar ${boss.name}`);
@@ -696,10 +733,7 @@ export class BossBattleModal {
     }
     this.miracleBtnEl = null;
 
-    this.returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    this.returnFocusEl?.blur();
-
-    if (this.options.gameState.skipBossProcession) {
+    if (isPractice || this.options.gameState.skipBossProcession) {
       this.skipProcession();
     } else {
       this.setText(
@@ -868,7 +902,7 @@ export class BossBattleModal {
     this.incProcessionS = 0;
   }
 
-  private initBattleChoreography(): void {
+  private initBattleChoreography(incBox: ReturnType<typeof getElementWorldBox>, fBox: ReturnType<typeof getElementWorldBox>): void {
     // 1. Boss stays above out of sight until the Faithful + Incarnation complete the 360° circle
     const spawn = this.activeBossIdForScene === 'boss_demiurge' ? BOSS_COMBAT_SPOT : BOSS_DISTANT_SPAWN;
     this.bossX = spawn.x;
@@ -886,19 +920,6 @@ export class BossBattleModal {
     this.attackedRiftIds.clear();
 
     // 2. Incarnation starts from her stone pedestal in #incarnation-altar-canvas and heads to the Pátio dos Fiéis
-    const incBox = getElementWorldBox(
-      'incarnation-altar-canvas',
-      { x: 280, y: 530, w: 420, h: 210 },
-      'card-incarnation'
-    );
-    const fBox = getElementWorldBox(
-      'followers-walk-canvas',
-      FOLLOWERS_FALLBACK_BOX,
-      'card-followers'
-    );
-
-    this.ensureStageBounds(incBox, fBox);
-
     this.incX = incBox.x + incBox.w * 0.5;
     this.incY = incBox.y + incBox.h - 12;
     this.incFacing = fBox.x >= this.incX ? 1 : -1;
@@ -918,12 +939,12 @@ export class BossBattleModal {
     // 3. Followers wait inside #followers-walk-canvas (Pátio dos Fiéis) until the Incarnation arrives to lead them in single file
     this.syncedFollowerTotal = -1;
     this.followerActors = [];
-    this.syncBattleFollowers(this.options.gameState.getTotalFollowersCount(), true);
+    this.syncBattleFollowers(this.options.gameState.getTotalFollowersCount(), true, fBox);
     const bossId = this.options.gameState.activeBossBattle?.bossId ?? this.activeBossIdForScene;
     this.syncAttackHitbox(this.getBossRenderFrame(bossId));
   }
 
-  private syncBattleFollowers(totalCount: number, initialSpawn = false): void {
+  private syncBattleFollowers(totalCount: number, initialSpawn = false, patioBox?: ReturnType<typeof getElementWorldBox>): void {
     if (totalCount === this.syncedFollowerTotal && !initialSpawn) return;
     this.syncedFollowerTotal = totalCount;
 
@@ -933,7 +954,8 @@ export class BossBattleModal {
       initialSpawn,
       this.patioGatherSpot,
       this.circleStartS,
-      this.circleLength
+      this.circleLength,
+      patioBox
     );
     this.followerActors = synced.actors;
     this.queueSpacing = synced.queueSpacing;
@@ -1139,8 +1161,7 @@ export class BossBattleModal {
     }
 
     if (this.riftsLayerEl && battle.activeRifts.some((r) => r.kind === 'chaos_orbit')) {
-      const worldEl = (this.boardWorldEl ??= document.getElementById('dodeca-board-world'));
-      const promptScale = Number(worldEl?.style.getPropertyValue('--boss-prompt-scale')) || 1;
+      const promptScale = Number(this.worldStageEl?.style.getPropertyValue('--boss-prompt-scale')) || 1;
       const sphereLocal = {
         x: BOSS_SPHERE_CENTER.x - this.stageOriginX,
         y: BOSS_SPHERE_CENTER.y - this.stageOriginY,
@@ -1367,7 +1388,11 @@ export class BossBattleModal {
       this.climaxState.remainingSec = Math.max(0, this.climaxState.remainingSec - elapsedSec);
       this.bossHitFlashSec = this.climaxState.victory ? 0.5 : 0;
       if (this.climaxState.remainingSec <= 0) {
-        if (this.climaxState.victory && !this.options.gameState.skipBossProcession) {
+        if (
+          this.climaxState.victory &&
+          !this.climaxState.isPractice &&
+          !this.options.gameState.skipBossProcession
+        ) {
           this.beginVictoryReturn();
         } else {
           this.close();
@@ -1674,7 +1699,7 @@ export class BossBattleModal {
     if (!ctx) return;
 
     const promptScale =
-      Number(document.getElementById('dodeca-board-world')?.style.getPropertyValue('--boss-prompt-scale')) || 1;
+      Number(this.worldStageEl?.style.getPropertyValue('--boss-prompt-scale')) || 1;
 
     renderBattleWorldScene({
       ctx,
@@ -1719,12 +1744,20 @@ export class BossBattleModal {
       boss,
       victory,
       isRematch,
+      isPractice,
       durationSec,
       cultReadiness,
       cursePurified = false,
       curseStacks = 0,
     } = result;
-    if (victory) {
+    if (isPractice) {
+      this.options.notifications.showCustomPopup(
+        victory ? 'DEMIURGO DERROTADO NO TREINO' : 'ESFERA ROMPIDA NO TREINO',
+        `Tempo de combate: ${formatFixed(durationSec, 1)}s.`,
+        victory ? boss.symbol : 'warning',
+        'MENU DEV'
+      );
+    } else if (victory) {
       this.options.audio.playChime();
       if (isRematch) {
         const bestSec = this.options.gameState.getBossBestTimeSec(boss.id) ?? durationSec;
@@ -1748,19 +1781,16 @@ export class BossBattleModal {
       this.options.audio.playTone(150, 'sawtooth', 0.35);
       const diagnosis = `Prontidão ${(cultReadiness * 100).toFixed(0)}%: acumule Gnose total para aumentar a proteção e apare todos os ataques.`;
       const cleanseBoss = this.options.gameState.getBossCurseCleanseBoss();
+      const mods = this.options.gameState.getBossCurseModifiers(boss.id);
       let cursePrefix: string;
-      if (isRematch) {
-        cursePrefix =
-          curseStacks > 0 && cleanseBoss
-            ? `Revanche sem novo acúmulo. Maldição ativa (${curseStacks}/5) — derrote ${cleanseBoss.name} para purificar.`
-            : 'Revanche sem Maldição.';
-      } else if (curseStacks > 0) {
-        const mods = this.options.gameState.getBossCurseModifiers(boss.id);
+      if (mods.stacks > 0) {
         const dmgRedPct = Math.round(mods.damageReduction * 100);
         const extraDmgPct = Math.round(mods.extraDamageRatio * 100);
         const hitkillTag = curseStacks >= 5 ? ' (HITKILL ao errar aparo)' : '';
         const cleanseHint = cleanseBoss ? ` Derrote ${cleanseBoss.name} para purificar.` : '';
         cursePrefix = `Maldição (${curseStacks}/5): −${dmgRedPct}% dano ao chefe e +${extraDmgPct}% dano sofrido${hitkillTag}.${cleanseHint}`;
+      } else if (curseStacks > 0) {
+        cursePrefix = `${boss.name} não impõe novo acúmulo. Maldição ativa (${curseStacks}/5)${cleanseBoss ? ` — derrote ${cleanseBoss.name} para purificar` : ''}.`;
       } else {
         cursePrefix = 'Derrota sem Maldição.';
       }
@@ -1772,7 +1802,7 @@ export class BossBattleModal {
       );
     }
 
-    this.options.onBattleEnded?.(boss, victory);
+    if (!isPractice) this.options.onBattleEnded?.(boss, victory);
     events.emit(GameEvents.STATE_CHANGED);
   }
 
@@ -1782,17 +1812,20 @@ export class BossBattleModal {
     isRematch = false,
     durationSec = 0,
     cursePurified = false,
-    curseStacks = 0
+    curseStacks = 0,
+    isPractice = false,
+    cultReadiness?: number
   ): void {
     const breakdown = this.options.gameState.getBossCombatBreakdown(boss.id);
     const pending: PendingBattleClimax = {
       boss,
       victory,
       isRematch,
+      isPractice,
       durationSec,
       remainingSec: CLIMAX_DURATION_SEC,
       totalSec: CLIMAX_DURATION_SEC,
-      cultReadiness: breakdown.cultReadiness,
+      cultReadiness: cultReadiness ?? (isPractice ? 1 : breakdown.cultReadiness),
       cursePurified,
       curseStacks,
     };
@@ -1840,6 +1873,7 @@ export class BossBattleModal {
     const breakdown = this.options.gameState.getBossCombatBreakdown(battle.bossId);
     const phase = battle.phase ?? this.options.gameState.getBossPhase();
 
+    let missFeedback: string | null = null;
     if (battle.riftsMissed > this.lastRiftsMissed) {
       this.lastRiftsMissed = battle.riftsMissed;
       this.options.audio.playTone(210, 'sawtooth', 0.14);
@@ -1847,11 +1881,11 @@ export class BossBattleModal {
       if (this.bossParryRecoverySec <= 0) this.spherePulseAlpha = 0.9;
       const missDmg = battle.lastMissDamage ?? breakdown.altarDamageOnMiss;
       const missPrefix = battle.lastMissWasSpecial ? 'Golpe especial não aparado!' : 'Golpe não aparado!';
-      this.setText(
-        this.combatFeedbackEl,
-        `${missPrefix} −${missDmg.toFixed(0)}% da Esfera.`
-      );
-    } else if (phase > this.lastPhase) {
+      missFeedback = `${missPrefix} −${missDmg.toFixed(0)}% da Esfera.`;
+      this.setText(this.combatFeedbackEl, missFeedback);
+    }
+
+    if (phase > this.lastPhase) {
       this.lastPhase = phase;
       this.phaseShockwaveAlpha = 1.0;
       this.spherePulseAlpha = 1.0;
@@ -1865,7 +1899,11 @@ export class BossBattleModal {
         phase === 3
           ? 'Fase III: −30% da Esfera.'
           : 'Fase II: −15% da Esfera.';
-      this.setText(this.combatFeedbackEl, `${phaseLabel} Golpes mais rápidos.`);
+      const phaseFeedback = `${phaseLabel} Golpes mais rápidos.`;
+      this.setText(
+        this.combatFeedbackEl,
+        missFeedback ? `${missFeedback} · ${phaseFeedback}` : phaseFeedback
+      );
     }
 
     const hpPercent = Math.max(0, Math.min(100, (battle.bossHp / battle.bossMaxHp) * 100));
@@ -2061,8 +2099,7 @@ export class BossBattleModal {
       this.setText(this.combatFeedbackEl, announceMsg);
     }
 
-    const worldEl = (this.boardWorldEl ??= document.getElementById('dodeca-board-world'));
-    const promptScale = Number(worldEl?.style.getPropertyValue('--boss-prompt-scale')) || 1;
+    const promptScale = Number(this.worldStageEl?.style.getPropertyValue('--boss-prompt-scale')) || 1;
     const sphereLocal = {
       x: BOSS_SPHERE_CENTER.x - this.stageOriginX,
       y: BOSS_SPHERE_CENTER.y - this.stageOriginY,

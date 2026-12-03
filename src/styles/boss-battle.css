@@ -1191,3 +1191,25 @@ body.is-boss-battle-active.is-courtyard-visible #dodeca-board-world #card-follow
   margin: 0;
 }
 
+
+/* The same retreat button follows the zoom controls on phones. */
+.board-zoom-controls .btn-world-retreat { display: none; }
+body.is-boss-battle-active .board-zoom-controls .btn-world-retreat {
+  display: inline-block;
+  position: absolute;
+  right: calc(100% + 10px);
+  bottom: 0;
+  min-width: 48px;
+  min-height: 48px;
+  touch-action: manipulation;
+}
+
+@media (max-width: 860px), (pointer: coarse) and (max-height: 600px) {
+  body.is-boss-battle-active .board-zoom-controls {
+    right: calc(6px + env(safe-area-inset-right, 0px));
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .boss-procession-controls {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}

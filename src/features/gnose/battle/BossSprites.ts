@@ -1,4 +1,6 @@
+import sheetBounds from 'virtual:boss-frame-bounds';
 import { loadIncarnationSprites, type IncarnationSprite } from '../../incarnation/incarnationSprites.js';
+import { RITUAL_DURATION } from '../../../systems/demiurgeRitual.js';
 
 export interface BossLateralSprites {
   idle: HTMLImageElement;
@@ -96,18 +98,7 @@ export const BOSS_DEFAULT_BOUNDS: Record<string, SpriteFrameBounds> = {
 };
 
 const cachedBossSprites = new Map<string, BossLateralSprites>();
-const spriteFrameBoundsCache = new WeakMap<HTMLImageElement, Array<SpriteFrameBounds | undefined>>();
-let boundsProbeCanvas: HTMLCanvasElement | null = null;
-let boundsProbeCtx: CanvasRenderingContext2D | null | undefined;
-const bossSpriteLoadListeners = new Set<() => void>();
-
-function notifyBossSpriteLoaded(): void {
-  bossSpriteLoadListeners.forEach((cb) => cb());
-}
-
-export function onBossSpriteLoaded(listener: () => void): void {
-  bossSpriteLoadListeners.add(listener);
-}
+const boundsByImage = new WeakMap<HTMLImageElement, (SpriteFrameBounds | null)[]>();
 
 export function getBossFrameBounds(
   sheet: HTMLImageElement | null,
@@ -119,75 +110,7 @@ export function getBossFrameBounds(
     return fallback;
   }
 
-  let perSheet = spriteFrameBoundsCache.get(sheet);
-  if (!perSheet) {
-    perSheet = [];
-    spriteFrameBoundsCache.set(sheet, perSheet);
-  }
-  const existing = perSheet[frame];
-  if (existing) return existing;
-
-  if (boundsProbeCtx === undefined && typeof document !== 'undefined') {
-    boundsProbeCanvas = document.createElement('canvas');
-    boundsProbeCanvas.width = BOSS_SRC_W;
-    boundsProbeCanvas.height = BOSS_SRC_H;
-    try {
-      boundsProbeCtx = boundsProbeCanvas.getContext('2d', { willReadFrequently: true });
-    } catch {
-      boundsProbeCtx = null;
-    }
-  }
-
-  if (!boundsProbeCtx) {
-    return fallback;
-  }
-
-  try {
-    boundsProbeCtx.clearRect(0, 0, BOSS_SRC_W, BOSS_SRC_H);
-    boundsProbeCtx.drawImage(
-      sheet,
-      frame * BOSS_SRC_W,
-      0,
-      BOSS_SRC_W,
-      BOSS_SRC_H,
-      0,
-      0,
-      BOSS_SRC_W,
-      BOSS_SRC_H
-    );
-    const data = boundsProbeCtx.getImageData(0, 0, BOSS_SRC_W, BOSS_SRC_H).data;
-    let minX = BOSS_SRC_W;
-    let minY = BOSS_SRC_H;
-    let maxX = -1;
-    let maxY = -1;
-
-    // 2px stride cuts pixel scan cost by 4x while staying well within HITBOX_PAD_PX (6px)
-    for (let y = 0; y < BOSS_SRC_H; y += 2) {
-      const rowOffset = y * BOSS_SRC_W * 4;
-      for (let x = 0; x < BOSS_SRC_W; x += 2) {
-        if (data[rowOffset + x * 4 + 3] > 24) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-        }
-      }
-    }
-
-    const measured = maxX >= minX && maxY >= minY ? { minX, minY, maxX, maxY } : fallback;
-    perSheet[frame] = measured;
-    return measured;
-  } catch {
-    return fallback;
-  }
-}
-
-function prewarmBossSheetBounds(sheet: HTMLImageElement, bossId: string): void {
-  if (!sheet.complete || sheet.naturalWidth < BOSS_SRC_W || sheet.naturalHeight < BOSS_SRC_H) return;
-  const totalFrames = bossSheetFrameCount(sheet);
-  for (let f = 0; f < totalFrames; f++) {
-    getBossFrameBounds(sheet, f, bossId);
-  }
+  return boundsByImage.get(sheet)?.[frame] ?? fallback;
 }
 
 export function loadBossSprites(bossId: string): BossLateralSprites | undefined {
@@ -196,29 +119,20 @@ export function loadBossSprites(bossId: string): BossLateralSprites | undefined 
   const cfg = BOSS_SPRITE_FOLDERS[bossId];
   if (!cfg) return undefined;
   const base = `${import.meta.env.BASE_URL}assets/sprites/bosses/`;
-  const load = (rel: string, prewarm = true) => {
+  const load = (rel: string) => {
+    const path = `${cfg.folder}/${rel}`;
     const img = new Image();
-    img.addEventListener(
-      'load',
-      () => {
-        if (prewarm) prewarmBossSheetBounds(img, bossId);
-        notifyBossSpriteLoaded();
-      },
-      { once: true }
-    );
-    img.src = `${base}${cfg.folder}/${rel}`;
-    if (prewarm && img.complete && img.naturalWidth >= BOSS_SRC_W) {
-      prewarmBossSheetBounds(img, bossId);
-    }
+    boundsByImage.set(img, sheetBounds[path]);
+    img.src = base + path;
     return img;
   };
   const sprites: BossLateralSprites = {
     idle: load('idle.png'),
     ...(cfg.hasIdleSheet ? { idleLoop: load('idle/spritesheet.png') } : {}),
     walk: load('andar/spritesheet.png'),
-    hurt: load('dano/spritesheet.png', false),
-    reverence: load('reverencia/spritesheet.png', false),
-    defeat: load('derrota/spritesheet.png', false),
+    hurt: load('dano/spritesheet.png'),
+    reverence: load('reverencia/spritesheet.png'),
+    defeat: load('derrota/spritesheet.png'),
     attacks: cfg.attacks.map(attack => load(`${attack}/spritesheet.png`)),
   };
   cachedBossSprites.set(bossId, sprites);
@@ -344,7 +258,7 @@ export function resolveBossRenderFrame(params: ResolveBossFrameParams): BossRend
       frame = Math.min(totalFrames - 1, Math.floor(progress * totalFrames));
     } else if (isChannelingDemiurge) {
       candidateSheet = bossSprites.attacks[1] ?? bossSprites.attacks[0];
-      frame = demiurgeChannelingFrame(channelingRitualElapsedSec!, channelingRitualDurationSec ?? 6.3);
+      frame = demiurgeChannelingFrame(channelingRitualElapsedSec!, channelingRitualDurationSec ?? RITUAL_DURATION);
     } else if (
       bossState === 'walking' ||
       ((bossState === 'idle' || bossState === 'awaiting_ritual') && config?.animateIdle)
