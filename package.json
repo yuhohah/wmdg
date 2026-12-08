@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "trailer": "vite --host 127.0.0.1 --port 4177 --strictPort --open /scripts/trailer/",
+    "trailer:anuncio": "node scripts/trailer/gerar-trailer-anuncio.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
