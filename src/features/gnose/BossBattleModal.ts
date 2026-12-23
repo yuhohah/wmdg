@@ -3,14 +3,33 @@ import { DemiurgeRitualDial } from './battle/DemiurgeRitualDial.js';
 import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { NotificationManager } from '../../systems/notifications.js';
-import { COMBAT_BOSSES, BOSS_DAMAGE_READINESS_THRESHOLD } from '../../config/bosses.js';
+import {
+  COMBAT_BOSSES,
+  BOSS_DAMAGE_READINESS_THRESHOLD,
+  getBossName,
+  getBossRewardDesc,
+  getBossRewardName,
+} from '../../config/bosses.js';
 import { formatNumber } from '../../systems/calculations.js';
 import { formatFixed } from '../../systems/numberFormat.js';
+import { getLocale, t } from '../../i18n/index.js';
 import { events, GameEvents } from '../../core/EventBus.js';
 import type { ActiveBossMiracle, BossRift, GnoseBoss } from '../../types.js';
 import { canUseGameplayShortcut } from '../../ui/GameplayShortcuts.js';
 import { icon } from '../../ui/icons.js';
 import { effectEasing, visualFrameScale, VisualFrameClock } from '../../ui/visualTiming.js';
+
+function formatOrdinal(n: number): string {
+  if (getLocale() === 'pt-BR') return `${n}\u00ba`;
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1: return `${n}st`;
+    case 2: return `${n}nd`;
+    case 3: return `${n}rd`;
+    default: return `${n}th`;
+  }
+}
 import {
   BLESSING_DURATION,
   FOLLOWER_IDLE_FRAME_SEC,
@@ -81,6 +100,7 @@ export interface BossBattleModalOptions {
   notifications: NotificationManager;
   spawnFloatingText: (x: number, y: number, text: string, small?: boolean) => void;
   onBattleEnded?: (boss: GnoseBoss, victory: boolean) => void;
+  onBossRushCompleted?: (info: { parries: number; durationSec: number }) => void;
   onCameraFrame?: (target: BattleCameraTarget, elapsedSec: number) => void;
 }
 
@@ -93,6 +113,9 @@ export class BossBattleModal {
   private worldCanvasScale = 1;
 
   private bossHpPlateEl: HTMLElement | null = null;
+  private rushStageStripEl: HTMLElement | null = null;
+  private rushStageLabelEl: HTMLElement | null = null;
+  private rushParriesLabelEl: HTMLElement | null = null;
   private bossWorldHpLabelEl: HTMLElement | null = null;
   private bossHpFillEl: HTMLElement | null = null;
   private bossHpTrailEl: HTMLElement | null = null;
@@ -124,6 +147,13 @@ export class BossBattleModal {
   private returnFocusEl: HTMLElement | null = null;
   private lastRiftsMissed = 0;
   private lastPhase = 1;
+  private pendingRushClimax: {
+    isBossRush: boolean;
+    rushParries: number;
+    rushDurationSec: number;
+    rushStagesCleared: number;
+  } | null = null;
+  private sphereHealFlashTimer: number | null = null;
 
   // World Battle Scene State (Boss, Incarnation, Followers)
   private isBattleActive = false;
@@ -365,19 +395,23 @@ export class BossBattleModal {
     stage.innerHTML = `
       <canvas id="boss-world-canvas" class="boss-world-canvas" width="1" height="1" aria-hidden="true"></canvas>
       <div class="boss-arena-stage boss-world-interactive" id="boss-arena-stage">
-        <button id="boss-arena-attack-btn" class="boss-attack-target boss-world-hitbox" type="button" aria-label="Atacar o guardião" aria-describedby="boss-attack-damage" aria-keyshortcuts="Space">
+        <button id="boss-arena-attack-btn" class="boss-attack-target boss-world-hitbox" type="button" aria-label="${t('gnose.battle.attackBtnAriaDefault')}" aria-describedby="boss-attack-damage" aria-keyshortcuts="Space">
           <img id="boss-arena-portrait" class="boss-portrait" alt="" draggable="false" hidden>
           <span id="boss-arena-fallback" class="boss-portrait-fallback" aria-hidden="true" hidden></span>
-          <span class="boss-attack-caption" aria-hidden="true">ATACAR <span id="boss-attack-damage"></span></span>
+          <span class="boss-attack-caption" aria-hidden="true"><span id="boss-attack-caption-text">${t('gnose.battle.attackCaption')}</span> <span id="boss-attack-damage"></span></span>
         </button>
 
         <!-- BARRA 1: VIDA DO CHEFE (EMBAIXO DO BOSS, ACOMPANHANDO SUA POSIÇÃO) -->
         <div class="boss-bar-section boss-world-hp-plate" id="boss-world-hp-plate">
+          <div class="boss-rush-stage-strip" id="boss-rush-stage-strip" hidden>
+            <span class="boss-rush-stage-label" id="boss-rush-stage-label"></span>
+            <span class="boss-rush-parries-label" id="boss-rush-parries-label"></span>
+          </div>
           <div class="boss-bar-header">
-            <span class="boss-bar-label" id="boss-world-hp-label">ANÚBIS</span>
+            <span class="boss-bar-label" id="boss-world-hp-label">${getBossName('boss_anubis').toUpperCase()}</span>
             <span class="boss-bar-val" id="boss-hp-val">100%</span>
           </div>
-          <div class="boss-bar-track boss-hp-track" role="progressbar" aria-label="Essência do guardião" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div class="boss-bar-track boss-hp-track" role="progressbar" aria-label="${t('gnose.battle.bossHpAria')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div class="boss-bar-trail" id="boss-hp-trail" style="width: 100%;"></div>
             <div class="boss-bar-fill boss-hp-fill" id="boss-hp-fill" style="width: 100%;"></div>
           </div>
@@ -387,16 +421,16 @@ export class BossBattleModal {
         <!-- BARRA 2: VIDA / INTEGRIDADE DA ESFERA + BOTÃO RECUAR (EMBAIXO DA ESFERA CENTRAL) -->
         <div class="boss-bar-section altar-integrity-section sphere-world-hp-plate" id="sphere-world-hp-plate" style="left: ${sphereLocalX}px; top: ${sphereLocalY + 206}px;">
           <div class="boss-bar-header">
-            <span class="boss-bar-label">${icon('shield')} INTEGRIDADE DA ESFERA</span>
+            <span class="boss-bar-label">${icon('shield')} <span id="sphere-integrity-label">${t('gnose.battle.sphereIntegrityLabel')}</span></span>
             <span class="boss-bar-val" id="boss-altar-val">100%</span>
           </div>
-          <div class="boss-bar-track altar-integrity-track" role="progressbar" aria-label="Integridade do altar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <div class="boss-bar-track altar-integrity-track" role="progressbar" aria-label="${t('gnose.battle.altarIntegrityAria')}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
             <div class="boss-bar-trail" id="boss-altar-trail" style="width: 100%;"></div>
             <div class="boss-bar-fill altar-integrity-fill" id="boss-altar-fill" style="width: 100%;"></div>
           </div>
           <div class="sphere-world-actions">
             <span class="boss-world-combo-stat" id="boss-combat-stats"></span>
-            <button id="btn-boss-retreat" class="btn-boss-retreat btn-world-retreat" type="button" title="Cancela o combate sem penalidade. Atalho: Escape.">Recuar</button>
+            <button id="btn-boss-retreat" class="btn-boss-retreat btn-world-retreat" type="button" title="${t('gnose.battle.retreatTitle')}">${t('gnose.battle.retreatBtn')}</button>
           </div>
         </div>
 
@@ -433,10 +467,10 @@ export class BossBattleModal {
     processionControls.className = 'boss-procession-controls';
     processionControls.style.display = 'none';
     processionControls.innerHTML = `
-      <button id="btn-boss-skip-procession" class="btn-boss-skip-procession" type="button">Pular procissão</button>
-      <label class="boss-auto-skip-label" title="Pula automaticamente a procissão nas próximas batalhas">
+      <button id="btn-boss-skip-procession" class="btn-boss-skip-procession" type="button">${t('gnose.battle.skipProcessionBtn')}</button>
+      <label class="boss-auto-skip-label" title="${t('gnose.battle.autoSkipTitle')}">
         <input type="checkbox" id="boss-auto-skip-procession-toggle" />
-        <span>Pular automático</span>
+        <span>${t('gnose.battle.autoSkipLabel')}</span>
       </label>
     `;
     document.body.appendChild(processionControls);
@@ -445,6 +479,9 @@ export class BossBattleModal {
     this.autoSkipToggleEl = processionControls.querySelector('#boss-auto-skip-procession-toggle');
 
     this.bossHpPlateEl = stage.querySelector('#boss-world-hp-plate');
+    this.rushStageStripEl = stage.querySelector('#boss-rush-stage-strip');
+    this.rushStageLabelEl = stage.querySelector('#boss-rush-stage-label');
+    this.rushParriesLabelEl = stage.querySelector('#boss-rush-parries-label');
     this.bossWorldHpLabelEl = stage.querySelector('#boss-world-hp-label');
     this.bossHpFillEl = stage.querySelector('#boss-hp-fill');
     this.bossHpTrailEl = stage.querySelector('#boss-hp-trail');
@@ -476,7 +513,61 @@ export class BossBattleModal {
     this.attackBtnEl = stage.querySelector('#boss-arena-attack-btn');
   }
 
+  public refreshLocale(): void {
+    const captionEl = this.worldStageEl?.querySelector('#boss-attack-caption-text');
+    if (captionEl) this.setText(captionEl as HTMLElement, t('gnose.battle.attackCaption'));
+    const sphereLabelEl = this.worldStageEl?.querySelector('#sphere-integrity-label');
+    if (sphereLabelEl) this.setText(sphereLabelEl as HTMLElement, t('gnose.battle.sphereIntegrityLabel'));
+    this.bossHpFillEl?.parentElement?.setAttribute('aria-label', t('gnose.battle.bossHpAria'));
+    this.altarIntegrityFillEl?.parentElement?.setAttribute('aria-label', t('gnose.battle.altarIntegrityAria'));
+    if (this.retreatBtnEl) {
+      this.setText(this.retreatBtnEl, t('gnose.battle.retreatBtn'));
+      this.retreatBtnEl.setAttribute('title', t('gnose.battle.retreatTitle'));
+    }
+    if (this.skipProcessionBtnEl) {
+      this.setText(this.skipProcessionBtnEl, t('gnose.battle.skipProcessionBtn'));
+    }
+    const autoSkipLabel = this.processionControlsEl?.querySelector<HTMLLabelElement>('.boss-auto-skip-label');
+    if (autoSkipLabel) {
+      autoSkipLabel.setAttribute('title', t('gnose.battle.autoSkipTitle'));
+      const spanEl = autoSkipLabel.querySelector('span');
+      if (spanEl) this.setText(spanEl, t('gnose.battle.autoSkipLabel'));
+    }
+
+    if (!this.isOpen()) return;
+
+    const battle = this.options.gameState.activeBossBattle;
+    const bossId = battle?.bossId ?? this.activeBossIdForScene;
+    const bossName = getBossName(bossId);
+    if (this.bossWorldHpLabelEl) this.setText(this.bossWorldHpLabelEl, bossName.toUpperCase());
+    this.attackBtnEl?.setAttribute('aria-label', t('gnose.battle.attackBtnAriaBoss', { boss: bossName }));
+    this.miracleBtnEl?.setAttribute('aria-label', t('gnose.battle.miracleAria'));
+
+    if (this.riftsLayerEl) {
+      const odinCards = this.riftsLayerEl.querySelectorAll<HTMLElement>('.odin-parry-card');
+      odinCards.forEach((card) => {
+        card.setAttribute('aria-label', t('gnose.battle.odin.cardAria'));
+        const heading = card.querySelector('.odin-parry-heading strong');
+        if (heading) heading.textContent = t('gnose.battle.odin.heading');
+        const instr = card.querySelector('.odin-parry-instruction');
+        if (instr) instr.innerHTML = t('gnose.battle.odin.instructionHtml');
+        const hint = card.querySelector('.odin-parry-hint');
+        if (hint) hint.textContent = t('gnose.battle.odin.hint');
+      });
+      const scaleLabels = this.riftsLayerEl.querySelectorAll<HTMLElement>('.boss-rift-number small');
+      scaleLabels.forEach((el) => {
+        el.textContent = t('gnose.battle.rift.soulWeight');
+      });
+    }
+
+    this.ritualDial?.refreshLocale();
+    this.updateUI();
+    this.drawWorldScene();
+  }
+
   private bindEvents(): void {
+    events.on(GameEvents.LOCALE_CHANGED, () => this.refreshLocale());
+
     this.retreatBtnEl?.addEventListener('click', (e: MouseEvent) => {
       e.stopPropagation();
       this.options.gameState.retreatBossBattle();
@@ -514,6 +605,10 @@ export class BossBattleModal {
       cursePurified,
       curseStacks,
       cultReadiness,
+      isBossRush,
+      rushParries,
+      rushDurationSec,
+      rushStagesCleared,
     }: {
       boss: GnoseBoss;
       victory: boolean;
@@ -523,6 +618,10 @@ export class BossBattleModal {
       cursePurified?: boolean;
       curseStacks?: number;
       cultReadiness?: number;
+      isBossRush?: boolean;
+      rushParries?: number;
+      rushDurationSec?: number;
+      rushStagesCleared?: number;
     }) => {
       this.handleBattleFinished(
         boss,
@@ -532,8 +631,20 @@ export class BossBattleModal {
         cursePurified ?? false,
         curseStacks ?? this.options.gameState.getBossCurseStacks(),
         isPractice,
-        cultReadiness
+        cultReadiness,
+        isBossRush
+          ? {
+              isBossRush: true,
+              rushParries: rushParries ?? 0,
+              rushDurationSec: rushDurationSec ?? durationSec ?? 0,
+              rushStagesCleared: rushStagesCleared ?? (victory ? COMBAT_BOSSES.length : 0),
+            }
+          : null
       );
+    };
+
+    this.options.gameState.onBossRushStageAdvance = (info) => {
+      this.handleBossRushStageAdvance(info);
     };
 
     document.addEventListener('keydown', (event) => {
@@ -608,15 +719,17 @@ export class BossBattleModal {
       }
       this.options.audio.playTone(640 + Math.random() * 140, 'sine', 0.08);
       const pct = formatFixed((bossClickDamage / battle.bossMaxHp) * 100, 2);
-      this.showHitFeedback(`${isCrit ? 'Crítico! ' : ''}\u2212${pct}%`);
+      this.showHitFeedback(`${isCrit ? t('gnose.battle.critPrefix') : ''}\u2212${pct}%`);
       this.options.spawnFloatingText(
         x,
         y,
-        isCrit ? `\u2726 CRÍTICO! \u2212${pct}%` : `\u2212${pct}%`,
+        isCrit ? t('gnose.battle.floatingCrit', { pct }) : `\u2212${pct}%`,
         true
       );
     } else if (!this.options.gameState.getBossCombatBreakdown(battle.bossId).canDamageBoss) {
-      this.showHitFeedback(`Sem dano: Prontidão abaixo de ${BOSS_DAMAGE_READINESS_THRESHOLD * 100}%.`);
+      this.showHitFeedback(
+        t('gnose.battle.noDamageFeedback', { threshold: BOSS_DAMAGE_READINESS_THRESHOLD * 100 })
+      );
     }
     this.updateUI();
     events.emit(GameEvents.STATE_CHANGED);
@@ -641,12 +754,121 @@ export class BossBattleModal {
     );
   }
 
-  private showPhaseBanner(text: string): void {
-    this.phaseBannerTimerSec = 2.6;
+  private showPhaseBanner(text: string, isRush = false): void {
+    this.phaseBannerTimerSec = isRush ? 3.1 : 2.6;
     if (this.phaseBannerEl) {
+      this.phaseBannerEl.classList.toggle('is-rush-banner', isRush);
       this.setText(this.phaseBannerEl, text);
       this.phaseBannerEl.style.display = 'block';
     }
+  }
+
+  private flashSphereRushHeal(): void {
+    if (!this.sphereHpPlateEl) return;
+    this.sphereHpPlateEl.classList.remove('is-rush-healed');
+    void this.sphereHpPlateEl.offsetWidth;
+    this.sphereHpPlateEl.classList.add('is-rush-healed');
+    if (this.sphereHealFlashTimer !== null) {
+      window.clearTimeout(this.sphereHealFlashTimer);
+    }
+    this.sphereHealFlashTimer = window.setTimeout(() => {
+      this.sphereHpPlateEl?.classList.remove('is-rush-healed');
+      this.sphereHealFlashTimer = null;
+    }, 1100);
+  }
+
+  private handleBossRushStageAdvance(info: {
+    prevBoss: GnoseBoss;
+    nextBoss: GnoseBoss;
+    nextIndex: number;
+    totalStages: number;
+    healed: number;
+    parriesSoFar: number;
+  }): void {
+    if (!this.isBattleActive) return;
+
+    this.activeBossIdForScene = info.nextBoss.id;
+    this.ritualDial = undefined;
+    this.lastRitualOutcomeId = '';
+    this.lastSpecialWaveGroupId = '';
+    this.smoothCombatSec = 0;
+    this.lastObservedCombatSec = -1;
+    this.odinTracker = null;
+    this.lastRiftsMissed = this.options.gameState.activeBossBattle?.riftsMissed ?? 0;
+    this.lastPhase = 1;
+    this.bossTrail = { value: 100, holdSec: 0 };
+    this.lastBossTrailWidth = '';
+    this.lastBossAriaNow = '';
+    this.bossX = BOSS_COMBAT_SPOT.x;
+    this.bossY = BOSS_COMBAT_SPOT.y;
+    this.bossState = 'idle';
+    this.bossWalkTimeSec = 0;
+    this.bossIdleTimeSec = 0;
+    this.bossHurtTimeSec = undefined;
+    this.bossHurtDurationSec = 0.65;
+    this.bossAttackIndex = 0;
+    this.bossAttackFrameTimeSec = 0;
+    this.bossHitFlashSec = 0.32;
+    this.bossParryRecoverySec = 0;
+    this.attackedRiftIds.clear();
+
+    if (this.riftsLayerEl) {
+      this.riftsLayerEl.innerHTML = '';
+    }
+    this.miracleBtnEl = null;
+
+    loadBossSprites(info.nextBoss.id);
+
+    const nextName = getBossName(info.nextBoss.id);
+    if (this.bossWorldHpLabelEl) {
+      this.setText(this.bossWorldHpLabelEl, nextName.toUpperCase());
+    }
+    this.attackBtnEl?.setAttribute(
+      'aria-label',
+      t('gnose.battle.attackBtnAriaBoss', { boss: nextName })
+    );
+
+    this.phaseShockwaveAlpha = 1.0;
+    this.spherePulseAlpha = 0.95;
+    this.options.audio.playChime();
+    this.options.audio.playTone(523.25, 'triangle', 0.16);
+    this.flashSphereRushHeal();
+
+    const healedInt = Math.round(info.healed);
+    this.showPhaseBanner(
+      t('gnose.rush.stageAdvanceBanner', {
+        stage: info.nextIndex + 1,
+        total: info.totalStages,
+        boss: nextName.toUpperCase(),
+        healed: healedInt,
+      }),
+      true
+    );
+    this.setText(
+      this.combatFeedbackEl,
+      t('gnose.rush.stageAdvanceFeedback', {
+        prevBoss: getBossName(info.prevBoss.id),
+        nextBoss: nextName,
+        healed: healedInt,
+        parries: formatNumber(info.parriesSoFar),
+      })
+    );
+
+    this.updateUI();
+    this.drawWorldScene();
+    events.emit(GameEvents.STATE_CHANGED);
+  }
+
+  public openBossRush(): boolean {
+    if (this.isOpen()) return false;
+    const started = this.options.gameState.startBossRush({ awaitProcession: true });
+    if (!started) {
+      this.options.audio.playTone(180, 'sawtooth', 0.12);
+      return false;
+    }
+    const firstBossId = this.options.gameState.activeBossBattle?.bossId ?? COMBAT_BOSSES[0].id;
+    this.openStageForActiveBattle(firstBossId, this.options.gameState.skipBossProcession, true);
+    return true;
   }
 
   public openForBoss(bossId: string, options?: { isRematch?: boolean; isPractice?: boolean }): boolean {
@@ -668,6 +890,19 @@ export class BossBattleModal {
       return false;
     }
 
+    this.openStageForActiveBattle(
+      bossId,
+      isPractice || this.options.gameState.skipBossProcession,
+      false
+    );
+    return true;
+  }
+
+  private openStageForActiveBattle(
+    bossId: string,
+    skipNow: boolean,
+    preloadAllBosses: boolean
+  ): void {
     this.returnFocusEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.returnFocusEl?.blur();
 
@@ -700,15 +935,24 @@ export class BossBattleModal {
     this.lastAttackDisabled = '';
     this.isBattleActive = true;
     this.climaxState = null;
+    this.pendingRushClimax = null;
     this.miracleBeam = null;
     this.phaseShockwaveAlpha = 0;
     this.phaseBannerTimerSec = 0;
     if (this.phaseBannerEl) {
+      this.phaseBannerEl.classList.remove('is-rush-banner');
       this.phaseBannerEl.style.display = 'none';
     }
+    this.sphereHpPlateEl?.classList.remove('is-rush-healed');
 
-    // Preload lateral boss, active incarnation walk, and follower sprites
-    loadBossSprites(bossId);
+    // Preload boss sprites (all 5 for continuous Boss Rush), active incarnation walk, and follower sprites
+    if (preloadAllBosses) {
+      for (const b of COMBAT_BOSSES) {
+        loadBossSprites(b.id);
+      }
+    } else {
+      loadBossSprites(bossId);
+    }
     loadIncarnationProcessionSprite(incarnationStageIndex(this.options.gameState.incarnationStage));
     loadFollowerSprites();
 
@@ -725,20 +969,21 @@ export class BossBattleModal {
     // Initialize world choreography state from exact Altar da Encarnação & Pátio dos Fiéis coordinates
     this.initBattleChoreography(incBox, fBox);
 
-    if (this.bossWorldHpLabelEl) this.setText(this.bossWorldHpLabelEl, boss.name.toUpperCase());
-    this.attackBtnEl?.setAttribute('aria-label', `Atacar ${boss.name}`);
+    const bossName = getBossName(bossId);
+    if (this.bossWorldHpLabelEl) this.setText(this.bossWorldHpLabelEl, bossName.toUpperCase());
+    this.attackBtnEl?.setAttribute('aria-label', t('gnose.battle.attackBtnAriaBoss', { boss: bossName }));
 
     if (this.riftsLayerEl) {
       this.riftsLayerEl.innerHTML = '';
     }
     this.miracleBtnEl = null;
 
-    if (isPractice || this.options.gameState.skipBossProcession) {
+    if (skipNow) {
       this.skipProcession();
     } else {
       this.setText(
         this.combatFeedbackEl,
-        'A roda dos Fiéis está se formando...'
+        t('gnose.battle.circleForming')
       );
       this.syncProcessionControls();
       this.updateBattleCamera(0);
@@ -749,7 +994,6 @@ export class BossBattleModal {
     this.updateUI();
     this.drawWorldScene();
     this.startWorldLoop();
-    return true;
   }
 
   private syncProcessionControls(): void {
@@ -839,7 +1083,7 @@ export class BossBattleModal {
     const boss = COMBAT_BOSSES.find((b) => b.id === battle.bossId);
     this.setText(
       this.combatFeedbackEl,
-      boss ? `${boss.name} está pronto. Prepare-se para aparar!` : ''
+      boss ? t('gnose.battle.bossReady', { boss: getBossName(boss.id) }) : ''
     );
     this.syncProcessionControls();
     this.updateBattleCamera(0);
@@ -849,11 +1093,21 @@ export class BossBattleModal {
 
   public close(): void {
     const pendingClimax = this.climaxState;
+    const rushClimax = this.pendingRushClimax;
     this.climaxState = null;
+    this.pendingRushClimax = null;
     const wasOpen = this.isOpen();
     this.isBattleActive = false;
     this.ritualDial = undefined;
     this.odinTracker = null;
+    if (this.sphereHealFlashTimer !== null) {
+      window.clearTimeout(this.sphereHealFlashTimer);
+      this.sphereHealFlashTimer = null;
+    }
+    this.sphereHpPlateEl?.classList.remove('is-rush-healed');
+    if (this.rushStageStripEl) {
+      this.rushStageStripEl.hidden = true;
+    }
     if (this.animFrameId !== null) {
       cancelAnimationFrame(this.animFrameId);
       this.animFrameId = null;
@@ -865,6 +1119,7 @@ export class BossBattleModal {
       this.riftsLayerEl.innerHTML = '';
     }
     if (this.phaseBannerEl) {
+      this.phaseBannerEl.classList.remove('is-rush-banner');
       this.phaseBannerEl.style.display = 'none';
     }
     this.syncProcessionControls();
@@ -883,7 +1138,7 @@ export class BossBattleModal {
     this.returnFocusEl = null;
 
     if (pendingClimax) {
-      this.presentBattleResultPopup(pendingClimax);
+      this.presentBattleResultPopup(pendingClimax, rushClimax);
     }
   }
 
@@ -1046,21 +1301,21 @@ export class BossBattleModal {
       this.bossHurtTimeSec = 0;
       this.bossHurtDurationSec = 0.65;
       this.options.audio.playChime();
-      this.showHitFeedback('Equilíbrio perfeito! Ritual aparado.');
+      this.showHitFeedback(t('gnose.ritual.outcomeCenter'));
     } else if (outcome.side === 'moon') {
       this.bossState = 'attacking';
       this.bossAttackIndex = 2; // 'ataque-ritual' — celestial light beam self-heal
       this.bossHitFlashSec = 0;
       this.bossHurtTimeSec = undefined;
       this.options.audio.playTone(432, 'sine', 0.24);
-      this.showHitFeedback(`Lua: cura do Demiurgo +${outcome.percent.toFixed(1)}%`);
+      this.showHitFeedback(t('gnose.ritual.outcomeMoon', { pct: formatFixed(outcome.percent, 1) }));
     } else {
       this.bossState = 'attacking';
       this.bossAttackIndex = 0; // 'ataque-esfera' — dark orb hurled at the Sphere
       this.bossHitFlashSec = 0;
       this.bossHurtTimeSec = undefined;
       this.options.audio.playTone(210, 'sawtooth', 0.18);
-      this.showHitFeedback(`Sol: dano à Esfera \u2212${outcome.percent.toFixed(1)}%`);
+      this.showHitFeedback(t('gnose.ritual.outcomeSun', { pct: formatFixed(outcome.percent, 1) }));
     }
     return true;
   }
@@ -1096,15 +1351,19 @@ export class BossBattleModal {
       btn.setAttribute(
         'aria-label',
         cue.green
-          ? 'Verde: apare o corvo de Odin agora!'
+          ? t('gnose.battle.odin.ariaGreen')
           : cue.readySoon
-            ? 'Âmbar: prepare-se para aparar o corvo'
-            : 'Vermelho: aguarde o anel entrar na zona verde'
+            ? t('gnose.battle.odin.ariaSoon')
+            : t('gnose.battle.odin.ariaWait')
       );
     }
     this.setText(
       card.querySelector<HTMLElement>('.odin-parry-status'),
-      cue.green ? '\u2726 APARE AGORA! \u2726' : cue.readySoon ? 'PREPARE-SE…' : 'AGUARDE…'
+      cue.green
+        ? t('gnose.battle.odin.statusGreen')
+        : cue.readySoon
+          ? t('gnose.battle.odin.statusSoon')
+          : t('gnose.battle.odin.statusWait')
     );
     this.setText(
       card.querySelector<HTMLElement>('.odin-parry-timer'),
@@ -1281,15 +1540,15 @@ export class BossBattleModal {
   }
 
   private formatRitualStatsLabel(): string {
-    if (this.bossState === 'walking') return 'O Guardião se aproxima da Esfera…';
-    if (this.incState === 'walking_to_patio') return 'Ritual: buscando os Fiéis...';
-    if (this.incState === 'gathering_at_patio') return 'Ritual: convocando a fila...';
+    if (this.bossState === 'walking') return t('gnose.battle.ritualStats.walking');
+    if (this.incState === 'walking_to_patio') return t('gnose.battle.ritualStats.gatheringOut');
+    if (this.incState === 'gathering_at_patio') return t('gnose.battle.ritualStats.summoning');
     const total = this.followerActors.length;
     let encircling = 0;
     for (let i = 0; i < total; i++) {
       if (this.followerActors[i].state === 'encircling') encircling++;
     }
-    return `Ritual: roda ${encircling}/${total}`;
+    return t('gnose.battle.ritualStats.circle', { encircling, total });
   }
 
   private beginVictoryReturn(): void {
@@ -1315,7 +1574,7 @@ export class BossBattleModal {
       f.blessingTimerSec = 0;
       f.state = 'returning_to_patio';
     }
-    this.setText(this.combatFeedbackEl, 'Vitória! A Encarnação conduz os Fiéis de volta ao pátio.');
+    this.setText(this.combatFeedbackEl, t('gnose.battle.victoryReturnStart'));
     this.attackBtnEl?.setAttribute('aria-disabled', 'true');
     if (this.attackBtnEl) this.attackBtnEl.style.display = 'none';
     if (this.bossHpPlateEl) this.bossHpPlateEl.style.display = 'none';
@@ -1361,7 +1620,7 @@ export class BossBattleModal {
         this.incState = 'returning_to_altar';
         this.returnPath = buildPolyline([...this.outboundPath].reverse());
         this.returnS = 0;
-        this.setText(this.combatFeedbackEl, 'Os Fiéis estão no pátio. A Encarnação retorna ao altar.');
+        this.setText(this.combatFeedbackEl, t('gnose.battle.victoryReturnCourt'));
       }
     } else if (this.returnS >= polylineLength(this.returnPath)) {
       this.close();
@@ -1604,7 +1863,7 @@ export class BossBattleModal {
         if (boss) {
           this.setText(
             this.combatFeedbackEl,
-            `${boss.name} se aproxima. Prepare-se para aparar!`
+            t('gnose.battle.bossApproaching', { boss: getBossName(boss.id) })
           );
         }
         this.options.audio.playTone(240, 'sawtooth', 0.22);
@@ -1739,7 +1998,15 @@ export class BossBattleModal {
     });
   }
 
-  private presentBattleResultPopup(result: PendingBattleClimax): void {
+  private presentBattleResultPopup(
+    result: PendingBattleClimax,
+    rushInfo: {
+      isBossRush: boolean;
+      rushParries: number;
+      rushDurationSec: number;
+      rushStagesCleared: number;
+    } | null = null
+  ): void {
     const {
       boss,
       victory,
@@ -1750,55 +2017,120 @@ export class BossBattleModal {
       cursePurified = false,
       curseStacks = 0,
     } = result;
+    const bossName = getBossName(boss.id);
+
+    if (rushInfo?.isBossRush) {
+      if (victory) {
+        this.options.audio.playChime();
+        this.options.audio.playTone(659.25, 'triangle', 0.22);
+        this.options.notifications.showCustomPopup(
+          t('gnose.rush.victoryTitle'),
+          t('gnose.rush.victoryDesc', {
+            duration: formatFixed(rushInfo.rushDurationSec, 1),
+            parries: formatNumber(rushInfo.rushParries),
+          }),
+          'crown',
+          t('gnose.rush.victoryBadge')
+        );
+        this.options.onBattleEnded?.(boss, true);
+        this.options.onBossRushCompleted?.({
+          parries: rushInfo.rushParries,
+          durationSec: rushInfo.rushDurationSec,
+        });
+      } else {
+        this.options.audio.playTone(150, 'sawtooth', 0.35);
+        this.options.notifications.showCustomPopup(
+          t('gnose.rush.defeatTitle', { boss: bossName.toUpperCase() }),
+          t('gnose.rush.defeatDesc', {
+            cleared: formatNumber(rushInfo.rushStagesCleared),
+            parries: formatNumber(rushInfo.rushParries),
+            duration: formatFixed(rushInfo.rushDurationSec, 1),
+          }),
+          'warning',
+          t('gnose.rush.defeatBadge')
+        );
+        this.options.onBattleEnded?.(boss, false);
+      }
+      events.emit(GameEvents.STATE_CHANGED);
+      return;
+    }
+
     if (isPractice) {
       this.options.notifications.showCustomPopup(
-        victory ? 'DEMIURGO DERROTADO NO TREINO' : 'ESFERA ROMPIDA NO TREINO',
-        `Tempo de combate: ${formatFixed(durationSec, 1)}s.`,
+        victory ? t('gnose.result.practiceVictoryTitle') : t('gnose.result.practiceDefeatTitle'),
+        t('gnose.result.practiceDesc', { time: formatFixed(durationSec, 1) }),
         victory ? boss.symbol : 'warning',
-        'MENU DEV'
+        t('gnose.result.practiceBadge')
       );
     } else if (victory) {
       this.options.audio.playChime();
       if (isRematch) {
         const bestSec = this.options.gameState.getBossBestTimeSec(boss.id) ?? durationSec;
-        const purifyNote = cursePurified ? ' Maldição dos Guardiões purificada!' : '';
+        const purifyNote = cursePurified ? t('gnose.result.rematchPurifyNote') : '';
         this.options.notifications.showCustomPopup(
-          `${boss.name.toUpperCase()} SUBJUGADO!`,
-          `Duelo relembrado em ${formatFixed(durationSec, 1)}s (melhor tempo: ${formatFixed(bestSec, 1)}s).${purifyNote}`,
+          t('gnose.result.victoryTitle', { boss: bossName.toUpperCase() }),
+          t('gnose.result.rematchDesc', {
+            duration: formatFixed(durationSec, 1),
+            best: formatFixed(bestSec, 1),
+            purifyNote,
+          }),
           boss.symbol,
-          cursePurified ? 'MALDIÇÃO PURIFICADA' : 'MEMÓRIA DE DUELO'
+          cursePurified
+            ? t('gnose.result.rematchBadgePurified')
+            : t('gnose.result.rematchBadgeMemory')
         );
       } else {
-        const purifyNote = cursePurified ? ' · Maldição purificada!' : '';
+        const purifyNote = cursePurified ? t('gnose.result.firstPurifyNote') : '';
         this.options.notifications.showCustomPopup(
-          `${boss.name.toUpperCase()} SUBJUGADO!`,
-          `${boss.rewardName}: ${boss.rewardDesc}${purifyNote}`,
+          t('gnose.result.victoryTitle', { boss: bossName.toUpperCase() }),
+          t('gnose.result.firstDesc', {
+            rewardName: getBossRewardName(boss.id),
+            rewardDesc: getBossRewardDesc(boss.id),
+            purifyNote,
+          }),
           boss.symbol,
-          'VITÓRIA MITOLÓGICA'
+          t('gnose.result.firstBadge')
         );
       }
     } else {
       this.options.audio.playTone(150, 'sawtooth', 0.35);
-      const diagnosis = `Prontidão ${(cultReadiness * 100).toFixed(0)}%: acumule Gnose total para aumentar a proteção e apare todos os ataques.`;
+      const diagnosis = t('gnose.result.defeatDiagnosis', {
+        pct: (cultReadiness * 100).toFixed(0),
+      });
       const cleanseBoss = this.options.gameState.getBossCurseCleanseBoss();
       const mods = this.options.gameState.getBossCurseModifiers(boss.id);
       let cursePrefix: string;
       if (mods.stacks > 0) {
         const dmgRedPct = Math.round(mods.damageReduction * 100);
         const extraDmgPct = Math.round(mods.extraDamageRatio * 100);
-        const hitkillTag = curseStacks >= 5 ? ' (HITKILL ao errar aparo)' : '';
-        const cleanseHint = cleanseBoss ? ` Derrote ${cleanseBoss.name} para purificar.` : '';
-        cursePrefix = `Maldição (${curseStacks}/5): −${dmgRedPct}% dano ao chefe e +${extraDmgPct}% dano sofrido${hitkillTag}.${cleanseHint}`;
+        const hitkillTag = curseStacks >= 5 ? t('gnose.result.defeatHitkillTag') : '';
+        const cleanseHint = cleanseBoss
+          ? t('gnose.result.defeatCleanseHint', { boss: getBossName(cleanseBoss.id) })
+          : '';
+        cursePrefix = t('gnose.result.defeatCurseApplied', {
+          stacks: curseStacks,
+          dmgRed: dmgRedPct,
+          extraDmg: extraDmgPct,
+          hitkillTag,
+          cleanseHint,
+        });
       } else if (curseStacks > 0) {
-        cursePrefix = `${boss.name} não impõe novo acúmulo. Maldição ativa (${curseStacks}/5)${cleanseBoss ? ` — derrote ${cleanseBoss.name} para purificar` : ''}.`;
+        const cleanseHint = cleanseBoss
+          ? t('gnose.result.defeatActiveCleanseHint', { boss: getBossName(cleanseBoss.id) })
+          : '';
+        cursePrefix = t('gnose.result.defeatCurseNoNewStack', {
+          boss: bossName,
+          stacks: curseStacks,
+          cleanseHint,
+        });
       } else {
-        cursePrefix = 'Derrota sem Maldição.';
+        cursePrefix = t('gnose.result.defeatNoCurse');
       }
       this.options.notifications.showCustomPopup(
-        `ALTAR ROMPIDO POR ${boss.name.toUpperCase()}`,
-        `${cursePrefix} ${diagnosis}`,
+        t('gnose.result.defeatTitle', { boss: bossName.toUpperCase() }),
+        t('gnose.result.defeatDesc', { cursePrefix, diagnosis }),
         'warning',
-        'RECUO DO ALTAR'
+        t('gnose.result.defeatBadge')
       );
     }
 
@@ -1814,7 +2146,13 @@ export class BossBattleModal {
     cursePurified = false,
     curseStacks = 0,
     isPractice = false,
-    cultReadiness?: number
+    cultReadiness?: number,
+    rushInfo: {
+      isBossRush: boolean;
+      rushParries: number;
+      rushDurationSec: number;
+      rushStagesCleared: number;
+    } | null = null
   ): void {
     const breakdown = this.options.gameState.getBossCombatBreakdown(boss.id);
     const pending: PendingBattleClimax = {
@@ -1829,6 +2167,7 @@ export class BossBattleModal {
       cursePurified,
       curseStacks,
     };
+    this.pendingRushClimax = rushInfo;
 
     // If the scene is still in 'awaiting_ritual' (e.g. synchronous unit test skipping choreography), close immediately
     if (this.bossState === 'awaiting_ritual' || !this.isOpen()) {
@@ -1843,18 +2182,22 @@ export class BossBattleModal {
       this.riftsLayerEl.innerHTML = '';
     }
     this.miracleBtnEl = null;
+    const bossName = getBossName(boss.id);
     if (victory) {
       this.options.audio.playChime();
+      if (rushInfo?.isBossRush) {
+        this.options.audio.playTone(587.33, 'triangle', 0.24);
+      }
       this.setText(
         this.combatFeedbackEl,
-        `A Roda dos Fiéis dissolve ${boss.name}!`
+        t('gnose.battle.climaxVictory', { boss: bossName })
       );
       if (this.bossHpFillEl) this.bossHpFillEl.style.width = '0%';
     } else {
       this.options.audio.playTone(150, 'sawtooth', 0.35);
       this.setText(
         this.combatFeedbackEl,
-        `A Esfera trinca diante de ${boss.name}!`
+        t('gnose.battle.climaxDefeat', { boss: bossName })
       );
       if (this.altarIntegrityFillEl) this.altarIntegrityFillEl.style.width = '0%';
     }
@@ -1870,6 +2213,28 @@ export class BossBattleModal {
       return;
     }
 
+    if (this.rushStageStripEl) {
+      const isRush = Boolean(battle.isBossRush);
+      if (this.rushStageStripEl.hidden !== !isRush) {
+        this.rushStageStripEl.hidden = !isRush;
+      }
+      if (isRush) {
+        const stageNum = (battle.rushIndex ?? 0) + 1;
+        this.setText(
+          this.rushStageLabelEl,
+          t('gnose.rush.stageHeader', { stage: stageNum, total: COMBAT_BOSSES.length })
+        );
+        this.setText(
+          this.rushParriesLabelEl,
+          t('gnose.rush.parriesStat', { parries: formatNumber(battle.rushTotalParries ?? 0) })
+        );
+      }
+    }
+
+    if (this.bossWorldHpLabelEl) {
+      this.setText(this.bossWorldHpLabelEl, getBossName(battle.bossId).toUpperCase());
+    }
+
     const breakdown = this.options.gameState.getBossCombatBreakdown(battle.bossId);
     const phase = battle.phase ?? this.options.gameState.getBossPhase();
 
@@ -1880,8 +2245,13 @@ export class BossBattleModal {
       // Miss feedback must never restart a swing that a successful parry just cancelled.
       if (this.bossParryRecoverySec <= 0) this.spherePulseAlpha = 0.9;
       const missDmg = battle.lastMissDamage ?? breakdown.altarDamageOnMiss;
-      const missPrefix = battle.lastMissWasSpecial ? 'Golpe especial não aparado!' : 'Golpe não aparado!';
-      missFeedback = `${missPrefix} −${missDmg.toFixed(0)}% da Esfera.`;
+      const missPrefix = battle.lastMissWasSpecial
+        ? t('gnose.battle.missSpecial')
+        : t('gnose.battle.missStandard');
+      missFeedback = t('gnose.battle.missFeedback', {
+        prefix: missPrefix,
+        dmg: missDmg.toFixed(0),
+      });
       this.setText(this.combatFeedbackEl, missFeedback);
     }
 
@@ -1892,14 +2262,13 @@ export class BossBattleModal {
       this.options.audio.playTone(phase === 3 ? 165 : 195, 'sawtooth', 0.32);
       const bannerText =
         phase === 3
-          ? 'FASE III — FÚRIA PRIMORDIAL'
-          : 'FASE II — O GUARDIÃO DESPERTA';
+          ? t('gnose.battle.phase3Banner')
+          : t('gnose.battle.phase2Banner');
       this.showPhaseBanner(bannerText);
-      const phaseLabel =
+      const phaseFeedback =
         phase === 3
-          ? 'Fase III: −30% da Esfera.'
-          : 'Fase II: −15% da Esfera.';
-      const phaseFeedback = `${phaseLabel} Golpes mais rápidos.`;
+          ? t('gnose.battle.phase3Feedback')
+          : t('gnose.battle.phase2Feedback');
       this.setText(
         this.combatFeedbackEl,
         missFeedback ? `${missFeedback} · ${phaseFeedback}` : phaseFeedback
@@ -1953,7 +2322,10 @@ export class BossBattleModal {
       }
     }
     if (this.altarIntegrityValEl) {
-      this.setText(this.altarIntegrityValEl, `${altarPercent <= 25 ? 'EM RISCO \u00b7 ' : ''}${altarPercent.toFixed(0)}%`);
+      this.setText(
+        this.altarIntegrityValEl,
+        `${altarPercent <= 25 ? t('gnose.battle.atRiskPrefix') : ''}${altarPercent.toFixed(0)}%`
+      );
     }
 
     if (this.combatStatsEl) {
@@ -1961,19 +2333,26 @@ export class BossBattleModal {
         this.setText(this.combatStatsEl, this.formatRitualStatsLabel());
       } else {
         const warning = !breakdown.canDamageBoss
-          ? `Sem dano: Prontidão abaixo de ${BOSS_DAMAGE_READINESS_THRESHOLD * 100}%.`
+          ? t('gnose.battle.noDamageFeedback', { threshold: BOSS_DAMAGE_READINESS_THRESHOLD * 100 })
           : !breakdown.canWithstandBoss || breakdown.altarDamageOnMiss >= 100
-            ? 'Um golpe não aparado destrói a Esfera.'
+            ? t('gnose.battle.lethalWarning')
             : '';
         const activeCurseStacks = breakdown.curseStacks ?? 0;
         const curseInfo =
           activeCurseStacks > 0
-            ? `Maldição ${activeCurseStacks}/5 (−${Math.round((breakdown.curseDamageReduction ?? 0) * 100)}% dano · +${Math.round((breakdown.curseExtraDamageRatio ?? 0) * 100)}% sofrido)`
+            ? t('gnose.battle.curseStat', {
+                stacks: activeCurseStacks,
+                dmgRed: Math.round((breakdown.curseDamageReduction ?? 0) * 100),
+                extraDmg: Math.round((breakdown.curseExtraDamageRatio ?? 0) * 100),
+              })
             : '';
         const chainsWarning = battle.activeRifts.some((r) => r.kind === 'hades_chains')
-          ? 'Grilhões ativos: dano reduzido!'
+          ? t('gnose.battle.chainsWarning')
           : '';
-        const combo = comboStreak > 0 ? `Combo ×${formatNumber(comboStreak)}` : '';
+        const combo =
+          comboStreak > 0
+            ? t('gnose.battle.comboStat', { streak: formatNumber(comboStreak) })
+            : '';
         this.setText(
           this.combatStatsEl,
           [curseInfo, warning, chainsWarning, combo].filter(Boolean).join(' · ')
@@ -2013,7 +2392,7 @@ export class BossBattleModal {
       btn.id = 'boss-miracle-btn';
       btn.className = 'boss-miracle-target';
       btn.setAttribute('data-miracle-id', miracle.id);
-      btn.setAttribute('aria-label', 'Canalizar Milagre do Fiel: restaura +10% de Integridade da Esfera');
+      btn.setAttribute('aria-label', t('gnose.battle.miracleAria'));
       btn.addEventListener('click', (e: MouseEvent) => {
         e.stopPropagation();
         if (!e.isTrusted) return;
@@ -2029,7 +2408,7 @@ export class BossBattleModal {
     this.miracleBtnEl.style.top = `${ly}px`;
     this.setText(
       this.miracleBtnEl,
-      `\u2726 MILAGRE +10% (${formatFixed(Math.max(0, miracle.remainingSec), 1)}s)`
+      t('gnose.battle.miracleBtn', { sec: formatFixed(Math.max(0, miracle.remainingSec), 1) })
     );
   }
 
@@ -2047,10 +2426,10 @@ export class BossBattleModal {
     const fromY = Number(this.miracleBtnEl?.dataset.beamY) || Math.round(BOSS_SPHERE_CENTER.y - this.stageOriginY - 162);
     this.miracleBeam = { fromX, fromY, alpha: 1.0 };
     this.options.audio.playChime();
-    this.showHitFeedback(`Milagre! +${res.healed.toFixed(0)}% da Esfera.`);
+    this.showHitFeedback(t('gnose.battle.miracleFeedback', { healed: res.healed.toFixed(0) }));
     const x = clientX || window.innerWidth / 2;
     const y = clientY || window.innerHeight / 2;
-    this.options.spawnFloatingText(x, y, '\u2726 MILAGRE! +10% ESFERA');
+    this.options.spawnFloatingText(x, y, t('gnose.battle.miracleFloating'));
     this.updateUI();
     this.drawWorldScene();
     events.emit(GameEvents.STATE_CHANGED);
@@ -2088,14 +2467,14 @@ export class BossBattleModal {
       this.options.audio.playTone(540, 'triangle', 0.11);
       const announceMsg =
         specialRift.kind === 'anubis_scales'
-          ? 'Balança de Anúbis: compare os pratos e clique no MAIOR peso!'
+          ? t('gnose.battle.wave.anubis')
           : specialRift.kind === 'hades_chains'
-            ? `Grilhões de Hades: quebre na ordem 1º → ${specialRift.chainTotal ?? 2}º!`
+            ? t('gnose.battle.wave.hades', { last: formatOrdinal(specialRift.chainTotal ?? 2) })
             : specialRift.kind === 'odin_raven'
-              ? 'Corvo de Odin: aguarde o anel encolher até a zona VERDE!'
+              ? t('gnose.battle.wave.odin')
               : specialRift.kind === 'chaos_orbit'
-                ? 'Colapso do Caos: apare os 3 selos orbitais antes do fim!'
-                : 'Ritual Sol e Lua: toque quando o ponteiro cruzar o centro VERDE!';
+                ? t('gnose.battle.wave.chaos')
+                : t('gnose.battle.wave.demiurge');
       this.setText(this.combatFeedbackEl, announceMsg);
     }
 
@@ -2163,44 +2542,43 @@ export class BossBattleModal {
       const kickerText =
         kind === 'anubis_scales'
           ? isDismissedScale
-            ? 'ARMADILHA'
-            : 'BALANÇA'
+            ? t('gnose.battle.rift.kickerTrap')
+            : t('gnose.battle.rift.kickerScales')
           : kind === 'hades_chains'
-            ? `${chainOrder}º/${chainTotal} ELO`
+            ? t('gnose.battle.rift.kickerChain', { order: chainOrder, total: chainTotal })
             : kind === 'chaos_orbit'
-              ? 'VAZIO'
+              ? t('gnose.battle.rift.kickerVoid')
               : '';
       const labelText =
         kind === 'anubis_scales'
           ? isDismissedScale
-            ? 'NÃO TOQUE'
-            : 'MAIOR PESO'
+            ? t('gnose.battle.rift.labelTrap')
+            : t('gnose.battle.rift.labelHeavier')
           : kind === 'hades_chains'
             ? isChainUnlocked
-              ? `QUEBRE ${chainOrder}º`
-              : `${chainOrder}º TRAVADO`
+              ? t('gnose.battle.rift.labelBreakChain', { ordinal: formatOrdinal(chainOrder) })
+              : t('gnose.battle.rift.labelLockedChain', { ordinal: formatOrdinal(chainOrder) })
             : kind === 'odin_raven'
-              ? 'CORVO'
+              ? t('gnose.battle.rift.labelRaven')
               : kind === 'chaos_orbit'
                 ? chaosRemaining <= 1
-                  ? 'ÚLTIMO SELO!'
-                  : `SELO (${chaosRemaining} REST.)`
-                : 'APARAR';
-      const standardDetail = 'Ataque aparado';
+                  ? t('gnose.battle.rift.labelLastSeal')
+                  : t('gnose.battle.rift.labelSealLeft', { left: chaosRemaining })
+                : t('gnose.battle.rift.labelParry');
       const detailText =
         kind === 'anubis_scales'
           ? isDismissedScale
-            ? 'Balança julgada'
-            : 'Compare e clique no maior'
+            ? t('gnose.battle.rift.detailTrap')
+            : t('gnose.battle.rift.detailScales')
           : kind === 'hades_chains'
             ? isChainUnlocked
-              ? 'Elo vulnerável agora!'
-              : `Quebre o ${chainOrder - 1}º antes`
+              ? t('gnose.battle.rift.detailChainUnlocked')
+              : t('gnose.battle.rift.detailChainLocked', { prev: formatOrdinal(chainOrder - 1) })
             : kind === 'odin_raven'
-              ? 'Apare na zona verde'
+              ? t('gnose.battle.rift.detailRaven')
               : kind === 'chaos_orbit'
-                ? 'Impeça o colapso'
-                : standardDetail;
+                ? t('gnose.battle.rift.detailChaos')
+                : t('gnose.battle.rift.detailStandard');
 
       let riftEl = this.riftsLayerEl!.querySelector<HTMLButtonElement>(
         `button[data-rift-id="${rift.id}"]`
@@ -2226,7 +2604,7 @@ export class BossBattleModal {
           riftEl.innerHTML = `
             ${kickerText ? `<span class="boss-rift-kicker"><span class="boss-rift-kicker-icon" aria-hidden="true"></span><span class="boss-rift-kicker-text"></span></span>` : ''}
             ${kind === 'anubis_scales'
-              ? `<span class="boss-rift-number"><small>PESO DA ALMA</small>${rift.scaleValue}</span>`
+              ? `<span class="boss-rift-number"><small>${t('gnose.battle.rift.soulWeight')}</small>${rift.scaleValue}</span>`
               : `<span class="boss-rift-core" aria-hidden="true">${icon(kickerIcon)}</span>`}
             <span class="boss-rift-label">${labelText}</span>
             <span class="boss-rift-damage">${detailText}</span>
@@ -2247,12 +2625,17 @@ export class BossBattleModal {
             this.spherePulseAlpha = 0.55;
             this.options.audio.playTone(175, 'square', 0.12);
             this.showHitFeedback(
-              `Elo travado! Quebre na ordem 1º → ${rift.chainTotal ?? 2}º (−${(res.altarDamageTaken ?? 0).toFixed(1)}% da Esfera).`
+              t('gnose.battle.rift.chainLockedFeedback', {
+                last: formatOrdinal(rift.chainTotal ?? 2),
+                dmg: (res.altarDamageTaken ?? 0).toFixed(1),
+              })
             );
             this.options.spawnFloatingText(
               e.clientX || window.innerWidth / 2,
               e.clientY || window.innerHeight / 2,
-              `ORDEM ERRADA! −${formatFixed(res.altarDamageTaken ?? 0, 1)}%`
+              t('gnose.battle.rift.chainLockedFloating', {
+                dmg: formatFixed(res.altarDamageTaken ?? 0, 1),
+              })
             );
             if (
               typeof window !== 'undefined' &&
@@ -2277,15 +2660,24 @@ export class BossBattleModal {
             this.options.audio.playTone(195, 'sawtooth', 0.15);
             this.showHitFeedback(
               res.kind === 'odin_raven'
-                ? `Fora de tempo! Espere o anel entrar na zona verde. −${res.altarDamageTaken.toFixed(0)}% da Esfera.`
-                : `Prato mais leve! −${res.altarDamageTaken.toFixed(0)}% da Esfera (×${formatNumber(res.scaleDamageMultiplier ?? 1)}).`
+                ? t('gnose.battle.rift.odinMistimedFeedback', {
+                    dmg: res.altarDamageTaken.toFixed(0),
+                  })
+                : t('gnose.battle.rift.scalesWrongFeedback', {
+                    dmg: res.altarDamageTaken.toFixed(0),
+                    mult: formatNumber(res.scaleDamageMultiplier ?? 1),
+                  })
             );
             this.options.spawnFloatingText(
               e.clientX || window.innerWidth / 2,
               e.clientY || window.innerHeight / 2,
               res.kind === 'odin_raven'
-                ? `CEDO DEMAIS! −${formatFixed(res.altarDamageTaken, 1)}%`
-                : `PESO MENOR! −${formatFixed(res.altarDamageTaken, 1)}%`
+                ? t('gnose.battle.rift.odinMistimedFloating', {
+                    dmg: formatFixed(res.altarDamageTaken, 1),
+                  })
+                : t('gnose.battle.rift.scalesWrongFloating', {
+                    dmg: formatFixed(res.altarDamageTaken, 1),
+                  })
             );
             this.updateUI();
             this.drawWorldScene();
@@ -2307,33 +2699,45 @@ export class BossBattleModal {
               this.attackedRiftIds.add(r.id)
             );
             const comboTag =
-              (res.comboStreak ?? 1) > 1 ? ` Combo ×${formatNumber(res.comboStreak ?? 1)} ·` : '';
+              (res.comboStreak ?? 1) > 1
+                ? t('gnose.battle.rift.parriedComboTag', {
+                    streak: formatNumber(res.comboStreak ?? 1),
+                  })
+                : '';
             let specialMsg =
               res.kind === 'anubis_scales'
-                ? 'Balança julgada! Evite tocar no prato menor.'
-                : 'Ataque aparado';
+                ? t('gnose.battle.rift.parriedScales')
+                : t('gnose.battle.rift.parriedStandard');
             if (res.specialBonusTriggered) {
               if (res.kind === 'hades_chains') {
-                specialMsg = 'Grilhões despedaçados! Dano total restaurado.';
+                specialMsg = t('gnose.battle.rift.parriedChainsComplete');
               } else if (res.kind === 'odin_raven') {
-                specialMsg = 'Corvo interceptado! Próximo golpe atrasado.';
+                specialMsg = t('gnose.battle.rift.parriedOdin');
               } else if (res.kind === 'chaos_orbit') {
-                specialMsg = 'Colapso do Caos revertido!';
+                specialMsg = t('gnose.battle.rift.parriedChaosComplete');
               }
             } else if (res.kind === 'hades_chains') {
-              specialMsg = `${chainOrder}º elo rompido! Quebre o ${chainOrder + 1}º elo!`;
+              specialMsg = t('gnose.battle.rift.parriedChainStep', {
+                cur: formatOrdinal(chainOrder),
+                next: formatOrdinal(chainOrder + 1),
+              });
             } else if (res.kind === 'chaos_orbit') {
               const leftCount =
                 this.options.gameState.activeBossBattle?.activeRifts.filter(
                   (r) => r.kind === 'chaos_orbit' && r.groupId === rift.groupId
                 ).length ?? 0;
-              specialMsg = leftCount > 0 ? `Selo dissipado! Faltam ${leftCount}.` : 'Colapso revertido!';
+              specialMsg =
+                leftCount > 0
+                  ? t('gnose.battle.rift.parriedChaosStep', { left: leftCount })
+                  : t('gnose.battle.rift.parriedChaosSingle');
             }
-            this.showHitFeedback(`Aparado!${comboTag} ${specialMsg}`);
+            this.showHitFeedback(
+              t('gnose.battle.rift.parriedFeedback', { comboTag, detail: specialMsg })
+            );
             this.options.audio.playTone(880, 'triangle', 0.16);
             const x = e.clientX || window.innerWidth / 2;
             const y = e.clientY || window.innerHeight / 2;
-            this.options.spawnFloatingText(x, y, '\u2726 APARADO!');
+            this.options.spawnFloatingText(x, y, t('gnose.battle.rift.parriedFloating'));
             this.updateUI();
             this.drawWorldScene();
             events.emit(GameEvents.STATE_CHANGED);
@@ -2343,18 +2747,18 @@ export class BossBattleModal {
           const card = document.createElement('section');
           card.className = 'odin-parry-card';
           card.dataset.riftId = rift.id;
-          card.setAttribute('aria-label', 'Aparar o corvo de Odin');
+          card.setAttribute('aria-label', t('gnose.battle.odin.cardAria'));
           card.innerHTML = `
             <header class="odin-parry-heading">
               <span>${icon('eye')}</span>
-              <strong>CORVO DE ODIN</strong>
+              <strong>${t('gnose.battle.odin.heading')}</strong>
               <span class="odin-parry-timer"></span>
             </header>
-            <p class="odin-parry-instruction">Espere o anel entrar na <b>zona verde</b> e toque</p>
+            <p class="odin-parry-instruction">${t('gnose.battle.odin.instructionHtml')}</p>
             <div class="odin-parry-arena"></div>
             <strong class="odin-parry-status" role="status" aria-live="polite"></strong>
             <span class="odin-parry-progress" aria-hidden="true"><span class="odin-parry-progress-fill"></span></span>
-            <small class="odin-parry-hint">Tocar cedo (vermelho/âmbar) ou atrasar fere a Esfera</small>
+            <small class="odin-parry-hint">${t('gnose.battle.odin.hint')}</small>
           `;
           card.querySelector('.odin-parry-arena')!.appendChild(riftEl);
           this.riftsLayerEl!.appendChild(card);
@@ -2376,13 +2780,20 @@ export class BossBattleModal {
           'aria-label',
           kind === 'anubis_scales'
             ? isDismissedScale
-              ? `Prato menor (${rift.scaleValue}): balança já julgada, não toque.`
-              : `Balança de Anúbis: peso ${rift.scaleValue}. Clique apenas no maior peso.`
+              ? t('gnose.battle.rift.ariaTrap', { weight: rift.scaleValue ?? 0 })
+              : t('gnose.battle.rift.ariaScales', { weight: rift.scaleValue ?? 0 })
             : kind === 'hades_chains'
               ? isChainUnlocked
-                ? `Grilhão ${chainOrder} de ${chainTotal}: elo vulnerável, clique para quebrar.`
-                : `Grilhão ${chainOrder} de ${chainTotal}: travado, quebre o ${chainOrder - 1}º elo primeiro.`
-              : `${labelText}: aparar golpe do Guardião e carregar a Esfera`
+                ? t('gnose.battle.rift.ariaChainUnlocked', {
+                    order: chainOrder,
+                    total: chainTotal,
+                  })
+                : t('gnose.battle.rift.ariaChainLocked', {
+                    order: chainOrder,
+                    total: chainTotal,
+                    prev: formatOrdinal(chainOrder - 1),
+                  })
+              : t('gnose.battle.rift.ariaDefault', { label: labelText })
         );
 
         const kickerIconEl = riftEl.querySelector<HTMLElement>('.boss-rift-kicker-icon');

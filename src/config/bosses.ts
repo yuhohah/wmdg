@@ -1,4 +1,5 @@
 import type { GnoseBoss } from '../types.js';
+import { t } from '../i18n/index.js';
 
 /** Duration (in seconds) of legacy production curse timer (kept for save compatibility) */
 export const BOSS_CURSE_DURATION_SEC = 20;
@@ -90,7 +91,7 @@ export const GNOSE_BOSSES: GnoseBoss[] = [
     readinessGnose: 450,
     rewardName: 'Runas de Yggdrasil',
     rewardDesc: 'Rompe o Selo do Tier III da Gnose e concede +50% (1,5×) de Fé/s e Fervor/s permanentes.',
-    lore: 'Pendurado nos ramos do Freixo do Mundo, o deus caolho brande Gungnir para impedir que a Esfera tome para si os segredos da automação divina.',
+    lore: 'Pendurado nos ramos do Freixo do Mundo, o deus caolho brande Gungnir para impedir que a Esfera tome para si os segredos da sabedoria cósmica e do poder supremo do culto.',
     faithFervorMult: 1.5
   },
   {
@@ -124,3 +125,82 @@ export const DEMIURGE_BOSS: GnoseBoss = {
   faithFervorMult: 1,
 };
 export const COMBAT_BOSSES = [...GNOSE_BOSSES, DEMIURGE_BOSS];
+
+const BOSS_KEY_MAP = {
+  boss_anubis: {
+    name: 'gnose.boss.boss_anubis.name',
+    title: 'gnose.boss.boss_anubis.title',
+    mythology: 'gnose.boss.boss_anubis.mythology',
+    rewardName: 'gnose.boss.boss_anubis.rewardName',
+    rewardDesc: 'gnose.boss.boss_anubis.rewardDesc',
+    lore: 'gnose.boss.boss_anubis.lore',
+  },
+  boss_cronos: {
+    name: 'gnose.boss.boss_cronos.name',
+    title: 'gnose.boss.boss_cronos.title',
+    mythology: 'gnose.boss.boss_cronos.mythology',
+    rewardName: 'gnose.boss.boss_cronos.rewardName',
+    rewardDesc: 'gnose.boss.boss_cronos.rewardDesc',
+    lore: 'gnose.boss.boss_cronos.lore',
+  },
+  boss_odin: {
+    name: 'gnose.boss.boss_odin.name',
+    title: 'gnose.boss.boss_odin.title',
+    mythology: 'gnose.boss.boss_odin.mythology',
+    rewardName: 'gnose.boss.boss_odin.rewardName',
+    rewardDesc: 'gnose.boss.boss_odin.rewardDesc',
+    lore: 'gnose.boss.boss_odin.lore',
+  },
+  boss_tiamat: {
+    name: 'gnose.boss.boss_tiamat.name',
+    title: 'gnose.boss.boss_tiamat.title',
+    mythology: 'gnose.boss.boss_tiamat.mythology',
+    rewardName: 'gnose.boss.boss_tiamat.rewardName',
+    rewardDesc: 'gnose.boss.boss_tiamat.rewardDesc',
+    lore: 'gnose.boss.boss_tiamat.lore',
+  },
+  boss_demiurge: {
+    name: 'gnose.boss.boss_demiurge.name',
+    title: 'gnose.boss.boss_demiurge.title',
+    mythology: 'gnose.boss.boss_demiurge.mythology',
+    rewardName: 'gnose.boss.boss_demiurge.rewardName',
+    rewardDesc: 'gnose.boss.boss_demiurge.rewardDesc',
+    lore: 'gnose.boss.boss_demiurge.lore',
+  },
+} as const;
+
+type KnownBossId = keyof typeof BOSS_KEY_MAP;
+
+function isKnownBossId(id: string): id is KnownBossId {
+  return Object.prototype.hasOwnProperty.call(BOSS_KEY_MAP, id);
+}
+
+export function getBossName(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].name);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.name ?? id;
+}
+
+export function getBossTitle(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].title);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.title ?? '';
+}
+
+export function getBossMythology(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].mythology);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.mythology ?? '';
+}
+
+export function getBossRewardName(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].rewardName);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.rewardName ?? '';
+}
+
+export function getBossRewardDesc(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].rewardDesc);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.rewardDesc ?? '';
+}
+
+export function getBossLore(id: string): string {
+  if (isKnownBossId(id)) return t(BOSS_KEY_MAP[id].lore);
+  return COMBAT_BOSSES.find((b) => b.id === id)?.lore ?? '';
+}

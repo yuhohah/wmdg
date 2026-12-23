@@ -23,10 +23,13 @@ export function calculateMiracleReward(
 export function calculateItemCost(
   item: BuyableItem,
   discountMultiplier: number = 1.0,
-  customMultiplier?: number
+  customMultiplier?: number,
+  sacrificedCount: number = 0
 ): number {
   const mult = customMultiplier !== undefined ? customMultiplier : item.costMultiplier;
-  let cost = Math.floor(item.baseCost * Math.pow(mult, item.count));
+  const safeSacrificed = Number.isFinite(sacrificedCount) ? Math.max(0, Math.floor(sacrificedCount)) : 0;
+  const effectiveCount = item.id === 'f_devotee' ? item.count + safeSacrificed : item.count;
+  let cost = Math.floor(item.baseCost * Math.pow(mult, effectiveCount));
   if (item.id === 'f_devotee') {
     cost = Math.floor(cost * discountMultiplier);
   }
@@ -330,13 +333,16 @@ export function calculateMaxAffordableFollowers(
   item: BuyableItem,
   currentFaith: number,
   discountMultiplier: number = 1.0,
-  customMultiplier?: number
+  customMultiplier?: number,
+  sacrificedCount: number = 0
 ): { count: number; totalCost: number } {
   const mult = customMultiplier !== undefined ? customMultiplier : item.costMultiplier;
+  const safeSacrificed = Number.isFinite(sacrificedCount) ? Math.max(0, Math.floor(sacrificedCount)) : 0;
+  const effectiveStart = item.count + safeSacrificed;
   if (
     item.id === maxFollowersMemoId &&
     item.baseCost === maxFollowersMemoBase &&
-    item.count === maxFollowersMemoStart &&
+    effectiveStart === maxFollowersMemoStart &&
     currentFaith === maxFollowersMemoFaith &&
     discountMultiplier === maxFollowersMemoDiscount &&
     mult === maxFollowersMemoMult
@@ -347,7 +353,7 @@ export function calculateMaxAffordableFollowers(
   const isDevotee = item.id === 'f_devotee';
   const effDiscount = isDevotee ? discountMultiplier : 1.0;
 
-  let firstCost = Math.floor(item.baseCost * Math.pow(mult, item.count));
+  let firstCost = Math.floor(item.baseCost * Math.pow(mult, effectiveStart));
   if (isDevotee) firstCost = Math.floor(firstCost * discountMultiplier);
   if (!Number.isFinite(firstCost) || currentFaith <= 0) {
     return { count: 0, totalCost: 0 };
@@ -356,7 +362,7 @@ export function calculateMaxAffordableFollowers(
   if (currentFaith < firstCost) {
     maxFollowersMemoId = item.id;
     maxFollowersMemoBase = item.baseCost;
-    maxFollowersMemoStart = item.count;
+    maxFollowersMemoStart = effectiveStart;
     maxFollowersMemoFaith = currentFaith;
     maxFollowersMemoDiscount = discountMultiplier;
     maxFollowersMemoMult = mult;
@@ -368,7 +374,7 @@ export function calculateMaxAffordableFollowers(
   let count = 0;
   let totalCost = 0;
   let remainingFaith = currentFaith;
-  let tempCount = item.count;
+  let tempCount = effectiveStart;
 
   // 1. Exact per-term floor prefix while individual costs have fractional bits (< 2^53)
   while (count < 10000) {
@@ -432,7 +438,7 @@ export function calculateMaxAffordableFollowers(
 
   maxFollowersMemoId = item.id;
   maxFollowersMemoBase = item.baseCost;
-  maxFollowersMemoStart = item.count;
+  maxFollowersMemoStart = effectiveStart;
   maxFollowersMemoFaith = currentFaith;
   maxFollowersMemoDiscount = discountMultiplier;
   maxFollowersMemoMult = mult;

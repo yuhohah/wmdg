@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import type { MechanicUnlock } from '../types.js';
 
 export const initialUnlocks: MechanicUnlock[] = [
@@ -42,7 +43,7 @@ export const initialUnlocks: MechanicUnlock[] = [
   {
     id: 'unlock_gnose',
     name: 'Selo da Gnose',
-    desc: 'Libera a Ascensão Gnóstica (sem gastar sua Fé): dissolva o culto terreno a partir de 1e15 Fé para colher Gnose e abrir a Árvore Hermética permanente.',
+    desc: 'Libera a Ascensão Gnóstica (abrir este selo não gasta sua Fé): dissolva o culto terreno a partir de 1e15 (1.000T) de Fé para colher Gnose e abrir a Árvore Hermética permanente.',
     lore: 'Acima da matéria e das relíquias dos deuses caídos repousa o Nous puro. Quem dissolve o próprio templo renasce na geometria eterna da Esfera.',
     symbol: '',
     cost: 1e15,
@@ -53,3 +54,57 @@ export const initialUnlocks: MechanicUnlock[] = [
     prerequisiteId: 'unlock_relics'
   }
 ];
+
+const UNLOCK_KEY_MAP = {
+  unlock_incarnation: {
+    name: 'core.unlocks.unlock_incarnation.name',
+    desc: 'core.unlocks.unlock_incarnation.desc',
+    lore: 'core.unlocks.unlock_incarnation.lore',
+    tabName: 'core.unlocks.unlock_incarnation.tabName',
+  },
+  unlock_fervor_upgrades: {
+    name: 'core.unlocks.unlock_fervor_upgrades.name',
+    desc: 'core.unlocks.unlock_fervor_upgrades.desc',
+    lore: 'core.unlocks.unlock_fervor_upgrades.lore',
+    tabName: 'core.unlocks.unlock_fervor_upgrades.tabName',
+  },
+  unlock_relics: {
+    name: 'core.unlocks.unlock_relics.name',
+    desc: 'core.unlocks.unlock_relics.desc',
+    lore: 'core.unlocks.unlock_relics.lore',
+    tabName: 'core.unlocks.unlock_relics.tabName',
+  },
+  unlock_gnose: {
+    name: 'core.unlocks.unlock_gnose.name',
+    desc: 'core.unlocks.unlock_gnose.desc',
+    lore: 'core.unlocks.unlock_gnose.lore',
+    tabName: 'core.unlocks.unlock_gnose.tabName',
+  },
+} as const;
+
+type UnlockId = keyof typeof UNLOCK_KEY_MAP;
+
+function isKnownUnlockId(id: string): id is UnlockId {
+  return Object.prototype.hasOwnProperty.call(UNLOCK_KEY_MAP, id);
+}
+
+export function getUnlockName(id: string): string {
+  if (isKnownUnlockId(id)) return t(UNLOCK_KEY_MAP[id].name);
+  return initialUnlocks.find((u) => u.id === id)?.name ?? id;
+}
+
+export function getUnlockDesc(id: string): string {
+  if (isKnownUnlockId(id)) return t(UNLOCK_KEY_MAP[id].desc);
+  return initialUnlocks.find((u) => u.id === id)?.desc ?? '';
+}
+
+export function getUnlockLore(id: string): string {
+  if (isKnownUnlockId(id)) return t(UNLOCK_KEY_MAP[id].lore);
+  return initialUnlocks.find((u) => u.id === id)?.lore ?? '';
+}
+
+export function getUnlockTabName(id: string): string {
+  if (isKnownUnlockId(id)) return t(UNLOCK_KEY_MAP[id].tabName);
+  return initialUnlocks.find((u) => u.id === id)?.tabName ?? '';
+}
+

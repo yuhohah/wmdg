@@ -595,7 +595,53 @@ Particularidades técnicas que afetam a interpretação:
 4. Ao carregar, saldos são limitados inferiormente a zero (histórico de Fé a pelo menos 1), Bênção a 0–60, estágio a 1–5 e níveis de Relíquias a 0–máximo. Sem Selo das Relíquias aberto, Fragmentos e recorde de Transmutação carregados são zerados. Batalha ativa não é retomada; contador de fendas reinicia e acumulador de automação é preservado em `[0, 1]`. Vigília fixa Bênção quando aplicável.
 5. A documentação cobre regras da partida, bônus, custos, compras, combate, temporização e indicadores de progressão. Movimento decorativo, partículas, cores, áudio, CSS e estratégias do simulador de benchmark não concedem bônus e não constituem fórmulas econômicas da partida.
 
-**Inventário conferido:** 1 tipo de Fiel, 4 Selos, 6 Ritos, 5 estágios de Encarnação, 6 Relíquias, 18 upgrades ativos de Gnose, 20 Conquistas e 4 Bosses.
+- [Arautos](src/config/heralds.ts) e [Altar de Entronização](src/features/gnose/HeraldModal.ts): constantes e fórmulas pós-campanha.
+
+**Inventário conferido:** 1 tipo de Fiel, 4 Selos, 6 Ritos, 5 estágios de Encarnação, 6 Relíquias, 18 upgrades ativos de Gnose, 20 Conquistas, 5 Chefes de Combate (4 Guardiões + Demiurgo) e 5 Arautos do Culto.
+
+## 17. Modo Infinito Pós-Demiurgo: Provação do Pleroma e Arautos
+
+Desbloqueado quando `isCampaignComplete()` é verdadeiro (`demiurge.phase === 'defeated'`, `boss_demiurge` e `boss_tiamat` derrotados e todos os 18 upgrades de Gnose adquiridos).
+
+### 17.1 Provação do Pleroma (Boss Rush de 5 Chefes)
+
+- Ordem fixa (`COMBAT_BOSSES`): `boss_anubis` → `boss_cronos` (Hades) → `boss_odin` → `boss_tiamat` (Caos Primordial) → `boss_demiurge`.
+- Cura entre estágios (`0..3` → `1..4`): `integridade = min(maxAltarIntegrity, integridade + 25)`.
+- Aparos acumulados (`rushTotalParries`): incrementado em `+1` a cada fenda/ataque especial aparado com sucesso ao longo dos 5 estágios.
+- Derrotas ou recuos durante `isBossRush = true` **não** alteram `bossCurseStacks`, `bossCurseTimerSec` nem `activeHerald`.
+- Vitória no estágio final (`rushIndex = 4`) atualiza `bestBossRushTimeSec` (mínimo), `bestBossRushParries` (máximo) e define `pendingHeraldEntitle = { parries, durationSec }`.
+
+### 17.2 Multiplicadores dos 5 Arautos (`src/config/heralds.ts`)
+
+Apenas 1 `activeHerald` pode estar ativo por vez (preservado na Ascensão Gnóstica; contadores `miraclesCollectedThisRun` e `sacrificedFollowersThisRun` zeram na Ascensão).
+
+1. **Anúbis (`stance: 'active' | 'passive'`):**
+   - `active`: `Fé/Clique × 250`; chance crítica da Esfera `min(1, baseCrit + 0.25)`; autoclick orbital pausado; `Fé/s × 0.10`.
+   - `passive`: clique manual na Esfera bloqueado (`0` Fé e sem somar `totalClicks`; autoclick orbital segue em `1×`); `Fé/s × 35`, `Fervor/s × 35`, `Fragmentos × 35`.
+2. **Odin (`lockedParries = P`, `miraclesCollectedThisRun = Mc`, `totalMiraclesCollected = Mt`):**
+   ```text
+   Modin = (1 + 0.35 * P) * (1 + 0.5 * sqrt(Mc) + 0.1 * ln(1 + max(Mc, Mt)))
+   ```
+   Multiplica `Fé/s`, `Fé/Clique`, `Fervor/s` e `Fragmentos`.
+3. **Hades (`sacrificedFollowersThisRun = S`):**
+   - A cada `1.0 s` fora de combate (`hadesDrainAccumulatorSec`), com `vivos = followers[0].count`: se `vivos > 1`, drena `d = min(vivos - 1, max(1, floor(0.02 * vivos)))`, fazendo `followers[0].count -= d` e `S += d`.
+   - Custo de recrutamento e compra em lote usam o índice efetivo `N_custo = followers[0].count + S`, impedindo queda no preço ao sacrificar Fiéis.
+   ```text
+   Mhades = (1 + 0.12 * S)^0.85   (1 se S <= 0)
+   ```
+   Multiplica `Fé/s`, `Fervor/s` e `Fragmentos`.
+4. **Caos Primordial (`rolls` com 1 moeda em `99%` ou 2 moedas distintas em `1%`):**
+   - Moedas elegíveis: `'faith' | 'followers' | 'fervor' | 'relics' | 'gnose'`.
+   - Para cada moeda sorteada (`u ∈ [0, 1)` uniforme):
+   ```text
+   Mcaos = round2(1.5 + 498.5 * u^4.5)
+   ```
+5. **Demiurgo (`drained !== buffed`):**
+   - Moeda `drained`: multiplicador `0` (se `'followers'`, bloqueia recrutamento e zera produção dos Fiéis; se `'gnose'`, `getGnoseToGet() = 0`).
+   - Moeda `buffed`: `4.5×` se `'gnose'`, ou `120×` para `'faith' | 'followers' | 'fervor' | 'relics'`.
+
+> **Efeito da moeda `'followers'` quando exaltada (`M > 1` em Caos ou Demiurgo):** multiplica a produção de Fé da congregação por `M` e divide o custo em Fé de recrutamento por `M`.
+> **Efeito da moeda `'relics'` (`Mr`):** multiplica `getRelicsToGet()` por `Mr` (com `floor`) e apenas a parcela base `max(1, extraPerSec)` de `getRelicsRatePerSecond()` por `Mr` (`0` se `Mr = 0`), evitando dupla multiplicação na parcela de auto-transmutação.
 
 ### Coreografia e defesa na batalha
 

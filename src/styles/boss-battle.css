@@ -396,6 +396,37 @@ html .boss-world-hitbox .boss-attack-caption {
 .sphere-world-hp-plate {
   width: 256px;
   border-color: rgba(56, 189, 248, 0.65);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.sphere-world-hp-plate.is-rush-healed {
+  border-color: #f6dc9a;
+  box-shadow: 0 0 24px rgba(212, 175, 55, 0.72), 0 6px 18px rgba(0, 0, 0, 0.85);
+}
+
+.boss-rush-stage-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 6px 4px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.42);
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #f6dc9a;
+}
+
+.boss-rush-stage-strip[hidden] {
+  display: none;
+}
+
+.boss-rush-parries-label {
+  color: #d4af37;
+  font-variant-numeric: tabular-nums;
 }
 
 .boss-world-subline {
@@ -495,6 +526,13 @@ html .btn-boss-retreat.btn-world-retreat:active {
   white-space: nowrap;
   /* Below .boss-rifts-layer: a parry card's instructions matter more than the banner */
   z-index: 24;
+}
+
+.boss-phase-banner.is-rush-banner {
+  background: linear-gradient(180deg, rgba(35, 25, 11, 0.96) 0%, rgba(16, 12, 7, 0.96) 100%);
+  border-color: #d4af37;
+  color: #fff3c4;
+  box-shadow: 0 0 28px rgba(212, 175, 55, 0.45), 0 8px 24px rgba(0, 0, 0, 0.88);
 }
 
 /* Durante a Boss Battle, oculta os fiéis e a encarnação internos dos cards (pois saem pelo mundo)

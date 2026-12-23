@@ -34,6 +34,8 @@ import { hydrateIcons } from './ui/icons.js';
 import { cultDialog } from './ui/CultDialog.js';
 import { bindStartScreen } from './ui/StartScreenController.js';
 import { CampaignEnding } from './features/ending/CampaignEnding.js';
+import { initLocale, t } from './i18n/index.js';
+import { applyDomTranslations } from './i18n/dom.js';
 import type { TestMenu } from './ui/TestMenu.js';
 
 export function isDevMode(): boolean {
@@ -55,6 +57,7 @@ class AppManager {
   public saveDataModal: SaveDataModal;
   public onboardingGuide: OnboardingGuide;
   private formulaTooltip: FormulaTooltip;
+  private shortcutsHelp: ShortcutsHelp;
   public board: BoardManager;
 
   // Feature Tabs
@@ -75,7 +78,9 @@ class AppManager {
   public isResetting: boolean = false;
 
   constructor() {
-    // 0. Fill static [data-icon] placeholders with the game's engraved icon set
+    // 0. Initialize locale, hydrate static DOM translations and engraved icons
+    initLocale();
+    applyDomTranslations();
     hydrateIcons();
 
     // 1. Instantiate Core Subsystems
@@ -203,10 +208,10 @@ class AppManager {
         if (!imported) return false;
 
         const ok = await cultDialog(
-          'Restaurar o culto',
-          'Deseja substituir o progresso atual pelos dados importados?',
-          'Restaurar',
-          'Cancelar'
+          t('saveModal.confirmRestore.title'),
+          t('saveModal.confirmRestore.desc'),
+          t('saveModal.confirmRestore.confirm'),
+          t('common.cancel')
         );
         if (ok) {
           const restored = await this.persistence.processOfflineGains(imported.timestamp, imported);
@@ -231,8 +236,7 @@ class AppManager {
     this.gameState.targetFps = getVisualFps();
     this.formulaTooltip = new FormulaTooltip(this.gameState);
     const changelogModal = new ChangelogModal();
-    const versionLabel = document.getElementById('game-version');
-    if (versionLabel) versionLabel.textContent = `Versão ${GAME_VERSION}`;
+    this.updateVersionLabel();
     this.settingsModal = new SettingsModal({
       audio: this.audio,
       onShowChangelog: () => { void changelogModal.open(); },
@@ -280,7 +284,7 @@ class AppManager {
       onTriggerHaptic: (pattern) => this.triggerHaptic(pattern)
     });
 
-    new ShortcutsHelp();
+    this.shortcutsHelp = new ShortcutsHelp();
     new GameplayShortcuts(createGameplayShortcutActions({
       gameState: this.gameState,
       focusCard: cardId => this.board?.centerOnCard(cardId),
@@ -359,6 +363,11 @@ class AppManager {
     void changelogModal.showIfUpdated();
   }
 
+  private updateVersionLabel(): void {
+    const versionLabel = document.getElementById('game-version');
+    if (versionLabel) versionLabel.textContent = t('settings.version', { version: GAME_VERSION });
+  }
+
   private setupReactiveListeners(): void {
     events.on(GameEvents.STATE_CHANGED, () => {
       this.statsTab.updateUI();
@@ -380,6 +389,24 @@ class AppManager {
       this.achievementsTab.updateRealtime();
       this.onboardingGuide.update();
       this.campaignEnding.update();
+    });
+
+    events.on(GameEvents.LOCALE_CHANGED, () => {
+      applyDomTranslations();
+      this.updateVersionLabel();
+      this.renderAllLists();
+      this.cardUpdates.update();
+      this.hud.update();
+      this.hud.updateCard('card-altar-sphere');
+      this.settingsModal.syncPreferencesUI();
+      this.settingsModal.updateMusicUI();
+      this.settingsModal.updateSaveStatus();
+      this.saveDataModal.refreshLocale();
+      this.statsTab.updateUI();
+      this.board.refreshLocale();
+      this.shortcutsHelp.refreshLocale();
+      this.formulaTooltip.refreshLocale();
+      this.onboardingGuide.refreshLocale();
     });
   }
 

@@ -1,5 +1,6 @@
 import { AudioManager } from '../systems/audio.js';
 import type { VisualFpsMode } from './visualTiming.js';
+import { getLocale, setLocale, t } from '../i18n/index.js';
 
 export interface SettingsModalOptions {
   audio: AudioManager;
@@ -45,6 +46,8 @@ export class SettingsModal {
   // Video, Haptics & Preferences Controls
   private fps30BtnEl: HTMLButtonElement | null = null;
   private fps60BtnEl: HTMLButtonElement | null = null;
+  private localePtBtnEl: HTMLButtonElement | null = null;
+  private localeEnBtnEl: HTMLButtonElement | null = null;
   private hapticsToggleEl: HTMLInputElement | null = null;
   private hideGuidanceEl: HTMLInputElement | null = null;
   private showHotkeysToggleEl: HTMLInputElement | null = null;
@@ -66,6 +69,7 @@ export class SettingsModal {
     this.initAudioGestureListener();
     this.updateMusicUI();
     this.updateFpsUI();
+    this.updateLocaleUI();
   }
 
   private initElements(): void {
@@ -86,6 +90,8 @@ export class SettingsModal {
 
     this.fps30BtnEl = document.getElementById('fps-mode-30') as HTMLButtonElement | null;
     this.fps60BtnEl = document.getElementById('fps-mode-60') as HTMLButtonElement | null;
+    this.localePtBtnEl = document.getElementById('locale-mode-pt') as HTMLButtonElement | null;
+    this.localeEnBtnEl = document.getElementById('locale-mode-en') as HTMLButtonElement | null;
     this.hapticsToggleEl = document.getElementById('haptics-toggle') as HTMLInputElement | null;
     this.hideGuidanceEl = document.getElementById('hide-guidance-toggle') as HTMLInputElement | null;
     this.showHotkeysToggleEl = document.getElementById('show-hotkeys-toggle') as HTMLInputElement | null;
@@ -108,10 +114,10 @@ export class SettingsModal {
         item.className = 'setting-item';
         item.innerHTML = `
           <div>
-            <div class="setting-name">Menu de desenvolvimento</div>
-            <div class="setting-desc">Controles de teste, recursos e velocidade do jogo.</div>
+            <div class="setting-name" data-i18n="settings.dev.name">${t('settings.dev.name')}</div>
+            <div class="setting-desc" data-i18n="settings.dev.desc">${t('settings.dev.desc')}</div>
           </div>
-          <button id="btn-open-dev-menu" class="btn-setting-action" type="button">Abrir menu dev</button>
+          <button id="btn-open-dev-menu" class="btn-setting-action" type="button" data-i18n="settings.dev.open">${t('settings.dev.open')}</button>
         `;
         systemGroup.appendChild(item);
       }
@@ -127,6 +133,14 @@ export class SettingsModal {
     document.getElementById('btn-show-changelog')?.addEventListener('click', () => {
       this.close();
       this.options.onShowChangelog?.();
+    });
+    this.localePtBtnEl?.addEventListener('click', () => {
+      setLocale('pt-BR');
+      this.updateLocaleUI();
+    });
+    this.localeEnBtnEl?.addEventListener('click', () => {
+      setLocale('en');
+      this.updateLocaleUI();
     });
     this.fps30BtnEl?.addEventListener('click', () => {
       if ((this.options.getTargetFps?.() ?? 30) !== 30) {
@@ -288,12 +302,25 @@ export class SettingsModal {
     }
   }
 
+  public updateLocaleUI(): void {
+    const isEn = getLocale() === 'en';
+    if (this.localePtBtnEl) {
+      this.localePtBtnEl.classList.toggle('active', !isEn);
+      this.localePtBtnEl.setAttribute('aria-pressed', String(!isEn));
+    }
+    if (this.localeEnBtnEl) {
+      this.localeEnBtnEl.classList.toggle('active', isEn);
+      this.localeEnBtnEl.setAttribute('aria-pressed', String(isEn));
+    }
+  }
+
   public syncPreferencesUI(): void {
     if (this.hapticsToggleEl) this.hapticsToggleEl.checked = this.options.isHapticsEnabled?.() ?? true;
     if (this.hideGuidanceEl) this.hideGuidanceEl.checked = this.options.isGuidanceHidden?.() ?? false;
     if (this.showHotkeysToggleEl) this.showHotkeysToggleEl.checked = this.options.isShowHotkeysEnabled?.() ?? true;
     if (this.nerdsToggleEl) this.nerdsToggleEl.checked = this.options.isNerdsEnabled?.() ?? false;
     this.updateFpsUI();
+    this.updateLocaleUI();
   }
 
   public open(): void {
@@ -326,20 +353,21 @@ export class SettingsModal {
       this.musicIconOffEl.style.display = isEnabled ? 'none' : 'block';
     }
     const toggles: [HTMLButtonElement | null, boolean, string][] = [
-      [this.audioToggleEl, this.options.audio.isAudioEnabled(), 'áudio geral'],
-      [this.musicToggleEl, isEnabled, 'música'],
-      [this.sfxToggleEl, this.options.audio.isSfxEnabled(), 'efeitos sonoros'],
+      [this.audioToggleEl, this.options.audio.isAudioEnabled(), t('settings.audio.target.master')],
+      [this.musicToggleEl, isEnabled, t('settings.audio.target.music')],
+      [this.sfxToggleEl, this.options.audio.isSfxEnabled(), t('settings.audio.target.sfx')],
     ];
-    for (const [button, enabled, name] of toggles) {
+    for (const [button, enabled, target] of toggles) {
       if (!button) continue;
       button.classList.toggle('muted', !enabled);
       button.setAttribute('aria-pressed', String(enabled));
-      button.setAttribute('aria-label', `${enabled ? 'Silenciar' : 'Ativar'} ${name}`);
-      button.title = `${enabled ? 'Silenciar' : 'Ativar'} ${name}`;
+      const label = enabled ? t('settings.audio.mute', { target }) : t('settings.audio.unmute', { target });
+      button.setAttribute('aria-label', label);
+      button.title = label;
     }
     if (this.musicQuickBtnEl) {
       this.musicQuickBtnEl.classList.toggle('muted', !isEnabled);
-      const label = isEnabled ? 'Desligar música' : 'Ligar música';
+      const label = isEnabled ? t('settings.audio.quickMusicOff') : t('settings.audio.quickMusicOn');
       this.musicQuickBtnEl.setAttribute('aria-label', label);
       this.musicQuickBtnEl.title = label;
     }
@@ -350,12 +378,12 @@ export class SettingsModal {
     const lastTime = this.options.getLastSaveTime();
     const diffSec = Math.floor((Date.now() - lastTime) / 1000);
     if (diffSec < 5) {
-      this.saveStatusTextEl.textContent = 'Salvo agora mesmo (Auto-save: 20s)';
+      this.saveStatusTextEl.textContent = t('settings.saveStatus.justNow');
     } else if (diffSec < 60) {
-      this.saveStatusTextEl.textContent = `Salvo há ${diffSec}s (Auto-save: 20s)`;
+      this.saveStatusTextEl.textContent = t('settings.saveStatus.secondsAgo', { seconds: diffSec });
     } else {
       const min = Math.floor(diffSec / 60);
-      this.saveStatusTextEl.textContent = `Salvo há ${min}min (Auto-save: 20s)`;
+      this.saveStatusTextEl.textContent = t('settings.saveStatus.minutesAgo', { minutes: min });
     }
   }
 }

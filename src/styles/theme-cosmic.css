@@ -825,6 +825,11 @@ html .btn-fps-option.active {
   border-color: var(--gold) !important;
 }
 
+html .start-locale-control .btn-fps-option {
+  font-size: 14px !important;
+  padding: 5px 11px !important;
+}
+
 html .setting-item.setting-danger {
   border-color: rgba(200, 96, 74, 0.45) !important;
 }

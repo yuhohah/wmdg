@@ -1,3 +1,6 @@
+import { events, GameEvents } from '../../core/EventBus.js';
+import { getLocale, t, type Locale } from '../../i18n/index.js';
+import { formatFixed } from '../../systems/numberFormat.js';
 import { effectEasing, getVisualFps, VisualFrameClock } from '../../ui/visualTiming.js';
 
 const TAU = Math.PI * 2;
@@ -156,8 +159,8 @@ function buildSatelliteNode(isTwin: boolean): SatelliteNode {
     root.setAttribute('aria-hidden', 'true');
   } else {
     root.setAttribute('role', 'img');
-    root.setAttribute('aria-label', 'Satélite da Gnose: 1 clique automático por segundo');
-    root.title = 'Satélite da Gnose · 1 clique por segundo';
+    root.setAttribute('aria-label', t('core.sphere.satelliteAriaOne', { rate: '1' }));
+    root.title = t('core.sphere.satelliteTitleOne', { rate: '1' });
   }
 
   root.innerHTML =
@@ -233,6 +236,8 @@ export class AutoclickSatelliteVisual {
   private orbitAngle = -Math.PI / 4;
   private twinParity: 0 | 1 = 0;
   private lastLabelRate = -1;
+  private lastLabelLocale: Locale | null = null;
+  private unsubscribeLocale?: () => void;
   private rafId?: number;
   private readonly clock = new VisualFrameClock();
 
@@ -278,6 +283,26 @@ export class AutoclickSatelliteVisual {
 
     this.reducedMotion.addEventListener('change', this.handleMotionPrefChange);
     document.addEventListener('visibilitychange', this.syncLoopState);
+    this.unsubscribeLocale = events.on(GameEvents.LOCALE_CHANGED, () => {
+      this.updateSatelliteLabels();
+    });
+  }
+
+  private updateSatelliteLabels(): void {
+    const rate = this.activeRate > 0 ? this.activeRate : 1;
+    const locale = getLocale();
+    this.lastLabelRate = this.activeRate;
+    this.lastLabelLocale = locale;
+    const rateLabel = Number.isInteger(rate) ? String(rate) : formatFixed(rate, 1);
+    const isOne = rate === 1;
+    this.nodes[0].root.setAttribute(
+      'aria-label',
+      t(isOne ? 'core.sphere.satelliteAriaOne' : 'core.sphere.satelliteAriaMany', { rate: rateLabel })
+    );
+    this.nodes[0].root.title = t(
+      isOne ? 'core.sphere.satelliteTitleOne' : 'core.sphere.satelliteTitleMany',
+      { rate: rateLabel }
+    );
   }
 
   public syncState(phase: number | null, rate: number): void {
@@ -306,18 +331,8 @@ export class AutoclickSatelliteVisual {
       if (prevNull) {
         this.smoothPhase = phase;
       }
-      if (this.activeRate !== this.lastLabelRate) {
-        this.lastLabelRate = this.activeRate;
-        const rateLabel = Number.isInteger(this.activeRate)
-          ? String(this.activeRate)
-          : this.activeRate.toFixed(1).replace('.', ',');
-        const noun = this.activeRate === 1 ? 'clique automático' : 'cliques automáticos';
-        const shortNoun = this.activeRate === 1 ? 'clique' : 'cliques';
-        this.nodes[0].root.setAttribute(
-          'aria-label',
-          `Satélite da Gnose: ${rateLabel} ${noun} por segundo`
-        );
-        this.nodes[0].root.title = `Satélite da Gnose · ${rateLabel} ${shortNoun} por segundo`;
+      if (this.activeRate !== this.lastLabelRate || getLocale() !== this.lastLabelLocale) {
+        this.updateSatelliteLabels();
         this.nodes[0].root.classList.toggle('is-accelerated', this.activeRate >= 1.49);
       }
       if (this.reducedMotion.matches) {
@@ -739,6 +754,8 @@ export class AutoclickSatelliteVisual {
 
   public destroy(): void {
     this.destroyed = true;
+    this.unsubscribeLocale?.();
+    this.unsubscribeLocale = undefined;
     if (this.rafId !== undefined) cancelAnimationFrame(this.rafId);
     this.wrapperObserver?.disconnect();
     this.intersectionObserver?.disconnect();

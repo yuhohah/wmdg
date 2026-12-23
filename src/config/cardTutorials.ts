@@ -1,3 +1,5 @@
+import { t, type TranslationKey } from '../i18n/index.js';
+
 export const CARD_TUTORIALS = [
   {
     cardId: 'card-altar-sphere', seenKey: 'guidance-settings', requiresIntro: true,
@@ -37,9 +39,9 @@ export const CARD_TUTORIALS = [
     basics: 'Quando reunir Fé suficiente, você poderá ascender para ganhar Gnose. Quanto mais Fé tiver, maior será a recompensa. Use a Gnose na Árvore Hermética para fortalecer sua produção e desbloquear automações.',
   },
   {
-    cardId: 'card-gnose', seenKey: 'guardians', unlockId: 'unlock_gnose', requiresBoss: 'boss_anubis', targetSelector: '.gnose-tier-section[data-tier="2"] .gnose-tier-seal', icon: 'swords', title: 'Os Guardiões dos panteões',
+    cardId: 'card-gnose', seenKey: 'guardians', unlockId: 'unlock_gnose', requiresBoss: 'boss_anubis', targetSelector: '.gnose-tier-section[data-tier="1"] .gnose-tier-seal', icon: 'swords', title: 'Os Guardiões dos panteões',
     lore: 'Os Guardiões ainda reinam sobre os panteões e temem o que a Esfera começa a lembrar. Para retomar o que é seu, será preciso enfrentá-los.',
-    basics: 'Prontidão: abaixo de 60% você não causa dano; abaixo de 80%, um golpe não aparado destrói a Esfera. Na luta: clique no Guardião para atacar, nas fendas para aparar e nos Milagres para curar.',
+    basics: 'Prontidão (baseada na Gnose Total): abaixo de 60% você não causa dano; com 80%+ (2 Gnose contra Anúbis), a Esfera resiste a golpes. Reconstrua seu culto antes da luta para causar mais dano, clique no Guardião para atacar, nos avisos de APARAR para bloquear e nos Milagres para curar.',
   },
 ] as const;
 
@@ -49,3 +51,31 @@ export type CardTutorial = typeof CARD_TUTORIALS[number];
 export function cardTutorialKey(tutorial: CardTutorial): string {
   return 'seenKey' in tutorial ? tutorial.seenKey : tutorial.cardId;
 }
+
+const KNOWN_TUTORIAL_KEYS = new Set<string>([
+  'guidance-settings',
+  'board-arrange',
+  'card-unlocks',
+  'card-incarnation',
+  'card-fervor',
+  'card-relics',
+  'card-gnose',
+  'guardians',
+]);
+
+export function getCardTutorialCopy(tutorial: CardTutorial): { title: string; lore: string; basics: string } {
+  const key = cardTutorialKey(tutorial);
+  if (KNOWN_TUTORIAL_KEYS.has(key)) {
+    return {
+      title: t(`prog.tutorial.${key}.title` as TranslationKey),
+      lore: t(`prog.tutorial.${key}.lore` as TranslationKey),
+      basics: t(`prog.tutorial.${key}.basics` as TranslationKey),
+    };
+  }
+  return {
+    title: tutorial.title,
+    lore: tutorial.lore,
+    basics: tutorial.basics,
+  };
+}
+

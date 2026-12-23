@@ -1,8 +1,11 @@
 import { AutomationToggle } from '../../ui/AutomationToggle.js';
 import { setText } from '../../ui/dom.js';
+import { icon } from '../../ui/icons.js';
 import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
+import { calculateHadesHeraldMultiplier } from '../../config/heralds.js';
 import { FollowersArena } from './FollowersArena.js';
+import { t } from '../../i18n/index.js';
 import {
   formatNumber,
   calculateMaxAffordableFollowers
@@ -25,6 +28,8 @@ export class FollowersTab {
 
   private totalCountEl: HTMLElement | null = null;
   private rateBadgeEl: HTMLElement | null = null;
+  private hadesTributeEl: HTMLElement | null = null;
+  private hadesTributeTextEl: HTMLElement | null = null;
   private btnConvertOneEl: HTMLButtonElement | null = null;
   private convertOneCostValEl: HTMLElement | null = null;
   private convertOneBenefitEl: HTMLElement | null = null;
@@ -76,6 +81,26 @@ export class FollowersTab {
     this.convertMaxSubEl = document.getElementById('convert-max-sub');
     this.convertMaxCostLabelEl = document.getElementById('convert-max-cost-label');
     this.convertMaxCostValEl = document.getElementById('convert-max-cost-val');
+
+    const existingBadge = document.getElementById('followers-hades-tribute');
+    if (existingBadge) {
+      this.hadesTributeEl = existingBadge;
+      this.hadesTributeTextEl = existingBadge.querySelector('.followers-hades-tribute-text');
+    } else {
+      const followersHeader =
+        document.querySelector('#card-followers .followers-tab-header') ??
+        this.totalCountEl?.closest('.followers-tab-header');
+      if (followersHeader?.parentElement) {
+        const badge = document.createElement('div');
+        badge.id = 'followers-hades-tribute';
+        badge.className = 'followers-hades-tribute';
+        badge.hidden = true;
+        badge.innerHTML = `<span class="followers-hades-tribute-icon" aria-hidden="true">${icon('warning')}</span><span class="followers-hades-tribute-text"></span>`;
+        followersHeader.insertAdjacentElement('afterend', badge);
+        this.hadesTributeEl = badge;
+        this.hadesTributeTextEl = badge.querySelector('.followers-hades-tribute-text');
+      }
+    }
   }
 
   private bindEvents(): void {
@@ -120,7 +145,7 @@ export class FollowersTab {
       this.options.spawnFloatingText(
         window.innerWidth / 3,
         window.innerHeight / 2,
-        `+${formatNumber(result.count)} FIÉIS!`
+        t('core.followers.floatingBulk', { count: formatNumber(result.count) })
       );
       this.options.onFollowersChanged?.();
     } else {
@@ -130,30 +155,61 @@ export class FollowersTab {
 
   public updateUI(): void {
     this.automation.update();
-    const devotee = this.options.gameState.followers[0];
+    const gs = this.options.gameState;
+    const devotee = gs.followers[0];
     if (!devotee) return;
 
-    const totalCount = this.options.gameState.getTotalFollowersCount();
-    const followerOutput = this.options.gameState.getFaithPerSecond();
-    const ratePerFollower = this.options.gameState.getFollowerPurchaseFaithGain(1);
+    const totalCount = gs.getTotalFollowersCount();
+    const followerOutput = gs.getFaithPerSecond();
+    const ratePerFollower = gs.getFollowerPurchaseFaithGain(1);
+    const recruitmentBlocked = gs.isFollowerRecruitmentBlockedByHerald();
 
     if (this.totalCountEl) {
       setText(this.totalCountEl, formatNumber(totalCount));
     }
     if (this.rateBadgeEl) {
-      setText(this.rateBadgeEl, `+${formatNumber(followerOutput)} Fé/s`);
+      setText(this.rateBadgeEl, t('core.common.faithPerSec', { rate: formatNumber(followerOutput) }));
     }
     if (this.convertOneBenefitEl) {
-      setText(this.convertOneBenefitEl, `+${formatNumber(ratePerFollower)} Fé/s`);
+      setText(
+        this.convertOneBenefitEl,
+        recruitmentBlocked
+          ? t('core.followers.drainedSub')
+          : t('core.common.faithPerSec', { rate: formatNumber(ratePerFollower) })
+      );
     }
 
-    const costOne = this.options.gameState.getItemCost(devotee);
+    if (this.hadesTributeEl) {
+      const showHades = gs.activeHerald?.id === 'hades' || gs.sacrificedFollowersThisRun > 0;
+      if (this.hadesTributeEl.hidden !== !showHades) {
+        this.hadesTributeEl.hidden = !showHades;
+      }
+      if (showHades) {
+        const sacrificed = gs.sacrificedFollowersThisRun;
+        const mult = calculateHadesHeraldMultiplier(sacrificed);
+        setText(
+          this.hadesTributeTextEl,
+          t('core.followers.hadesTributeBadge', {
+            sacrificed: formatNumber(sacrificed),
+            mult: formatNumber(mult),
+          })
+        );
+      }
+    }
+
+    const costOne = gs.getItemCost(devotee);
     if (this.convertOneCostValEl) {
-      setText(this.convertOneCostValEl, `${formatNumber(costOne)} Fé`);
+      setText(
+        this.convertOneCostValEl,
+        recruitmentBlocked
+          ? t('core.followers.drainedByDemiurge')
+          : t('core.common.faithCost', { amount: formatNumber(costOne) })
+      );
     }
     if (this.btnConvertOneEl) {
-      const disableOne = this.options.gameState.faithPoints < costOne;
+      const disableOne = recruitmentBlocked || gs.faithPoints < costOne;
       if (this.btnConvertOneEl.disabled !== disableOne) this.btnConvertOneEl.disabled = disableOne;
+      this.btnConvertOneEl.classList.toggle('is-herald-drained', recruitmentBlocked);
     }
 
     // Max Button Unlock (At 25 faithful or Memória Hermética Gnose upgrade)
@@ -164,37 +220,45 @@ export class FollowersTab {
       this.convertMaxCostLabelEl &&
       this.convertMaxCostValEl
     ) {
-      if (!this.options.gameState.isConvertMaxUnlocked()) {
+      this.btnConvertMaxEl.classList.toggle('is-herald-drained', recruitmentBlocked);
+      if (recruitmentBlocked) {
+        if (!this.btnConvertMaxEl.disabled) this.btnConvertMaxEl.disabled = true;
+        setText(this.convertMaxTitleEl, t('core.followers.drainedByDemiurge'));
+        setText(this.convertMaxSubEl, t('core.followers.drainedSub'));
+        setText(this.convertMaxCostLabelEl, t('core.followers.drainedByDemiurge'));
+        setText(this.convertMaxCostValEl, '');
+      } else if (!gs.isConvertMaxUnlocked()) {
         if (!this.btnConvertMaxEl.classList.contains('locked')) this.btnConvertMaxEl.classList.add('locked');
         if (!this.btnConvertMaxEl.disabled) this.btnConvertMaxEl.disabled = true;
-        setText(this.convertMaxTitleEl, 'CONVERTER MÁXIMO (0)');
-        setText(this.convertMaxSubEl, `${formatNumber(totalCount)} de 25 Fiéis para desbloquear`);
-        setText(this.convertMaxCostLabelEl, 'BLOQUEADO');
+        setText(this.convertMaxTitleEl, t('core.followers.convertMaxCount', { count: '0' }));
+        setText(this.convertMaxSubEl, t('core.followers.unlockAt', { current: formatNumber(totalCount), target: 25 }));
+        setText(this.convertMaxCostLabelEl, t('core.followers.locked'));
         setText(this.convertMaxCostValEl, '');
       } else {
         if (this.btnConvertMaxEl.classList.contains('locked')) this.btnConvertMaxEl.classList.remove('locked');
-        const discount = this.options.gameState.getDevoteeCostDiscount();
-        const mult = this.options.gameState.getDevoteeBaseMultiplier();
+        const discount = gs.getDevoteeCostDiscount();
+        const mult = gs.getDevoteeBaseMultiplier();
         const { count: maxCount, totalCost } = calculateMaxAffordableFollowers(
           devotee,
-          this.options.gameState.faithPoints,
+          gs.faithPoints,
           discount,
-          mult
+          mult,
+          gs.sacrificedFollowersThisRun
         );
-        const extraRate = this.options.gameState.getFollowerPurchaseFaithGain(maxCount);
+        const extraRate = gs.getFollowerPurchaseFaithGain(maxCount);
 
         if (maxCount > 0) {
           if (this.btnConvertMaxEl.disabled) this.btnConvertMaxEl.disabled = false;
-          setText(this.convertMaxTitleEl, `CONVERTER MÁXIMO (${formatNumber(maxCount)})`);
-          setText(this.convertMaxSubEl, `+${formatNumber(extraRate)} Fé/s`);
-          setText(this.convertMaxCostLabelEl, 'CUSTO:');
-          setText(this.convertMaxCostValEl, `${formatNumber(totalCost)} Fé`);
+          setText(this.convertMaxTitleEl, t('core.followers.convertMaxCount', { count: formatNumber(maxCount) }));
+          setText(this.convertMaxSubEl, t('core.common.faithPerSec', { rate: formatNumber(extraRate) }));
+          setText(this.convertMaxCostLabelEl, t('core.common.costLabel'));
+          setText(this.convertMaxCostValEl, t('core.common.faithCost', { amount: formatNumber(totalCost) }));
         } else {
           if (!this.btnConvertMaxEl.disabled) this.btnConvertMaxEl.disabled = true;
-          setText(this.convertMaxTitleEl, 'CONVERTER MÁXIMO (0)');
-          setText(this.convertMaxSubEl, '+0 Fé/s');
-          setText(this.convertMaxCostLabelEl, 'CUSTO:');
-          setText(this.convertMaxCostValEl, `${formatNumber(costOne)} Fé`);
+          setText(this.convertMaxTitleEl, t('core.followers.convertMaxCount', { count: '0' }));
+          setText(this.convertMaxSubEl, t('core.common.faithPerSec', { rate: '0' }));
+          setText(this.convertMaxCostLabelEl, t('core.common.costLabel'));
+          setText(this.convertMaxCostValEl, t('core.common.faithCost', { amount: formatNumber(costOne) }));
         }
       }
     }
@@ -208,11 +272,11 @@ export class FollowersTab {
     const followerOutput = this.options.gameState.getFaithPerSecond();
 
     if (this.rateBadgeEl) {
-      setText(this.rateBadgeEl, `+${formatNumber(followerOutput)} Fé/s`);
+      setText(this.rateBadgeEl, t('core.common.faithPerSec', { rate: formatNumber(followerOutput) }));
     }
     if (this.convertOneBenefitEl) {
       const ratePerFollower = this.options.gameState.getFollowerPurchaseFaithGain(1);
-      setText(this.convertOneBenefitEl, `+${formatNumber(ratePerFollower)} Fé/s`);
+      setText(this.convertOneBenefitEl, t('core.common.faithPerSec', { rate: formatNumber(ratePerFollower) }));
     }
   }
 

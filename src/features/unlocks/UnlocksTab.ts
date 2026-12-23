@@ -1,8 +1,10 @@
 import type { MechanicUnlock } from '../../types.js';
+import { getUnlockName } from '../../config/unlocks.js';
 import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { formatNumber } from '../../systems/calculations.js';
 import { events, GameEvents } from '../../core/EventBus.js';
+import { t } from '../../i18n/index.js';
 import { icon } from '../../ui/icons.js';
 
 export interface UnlocksTabOptions {
@@ -60,18 +62,24 @@ export class UnlocksTab {
     const currentUnlock = this.getCurrentUnlock();
     if (!currentUnlock) return;
 
+    const unlockName = getUnlockName(currentUnlock.id);
+    const formattedCost = formatNumber(currentUnlock.cost);
+    const costLabel = currentUnlock.id === 'unlock_gnose'
+      ? t('core.unlocks.costReachNoSpend', { amount: formattedCost })
+      : t('core.common.faithCost', { amount: formattedCost });
+
     const canAfford = this.gameState.faithPoints >= currentUnlock.cost;
     const btn = document.createElement('button');
     btn.id = 'btn-unlock-single';
     btn.className = `btn-unlock-mechanic ${canAfford ? 'affordable' : 'unaffordable'}`;
-    btn.setAttribute('aria-label', `Desbloquear ${currentUnlock.name}`);
+    btn.setAttribute('aria-label', t('core.unlocks.buttonAria', { name: unlockName }));
     btn.setAttribute('aria-keyshortcuts', '.');
 
     btn.innerHTML = `
-      <div class="unlock-btn-badge">${icon('unlock')} DESBLOQUEAR NOVA MECÂNICA <kbd class="hotkey-badge">.</kbd></div>
+      <div class="unlock-btn-badge">${icon('unlock')} ${t('core.unlocks.badge')} <kbd class="hotkey-badge">.</kbd></div>
       <div class="unlock-btn-main">
-        <span class="unlock-btn-name">${currentUnlock.name}</span>
-        <span class="unlock-btn-cost">${currentUnlock.id === 'unlock_gnose' ? 'Atingir ' : ''}${formatNumber(currentUnlock.cost)} Fé${currentUnlock.id === 'unlock_gnose' ? ' · sem gasto' : ''}</span>
+        <span class="unlock-btn-name">${unlockName}</span>
+        <span class="unlock-btn-cost">${costLabel}</span>
       </div>
     `;
 

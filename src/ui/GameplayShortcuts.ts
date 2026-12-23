@@ -1,12 +1,12 @@
 import type { GameStateManager } from '../core/GameState.js';
 
 export const CARD_NAV_SHORTCUTS = [
-  { key: '1', cardId: 'card-altar-sphere', label: 'Esfera' },
-  { key: '2', cardId: 'card-followers', label: 'Fiéis' },
-  { key: '3', cardId: 'card-incarnation', label: 'Encarnação' },
-  { key: '4', cardId: 'card-fervor', label: 'Fervor' },
-  { key: '5', cardId: 'card-relics', label: 'Relíquias' },
-  { key: '6', cardId: 'card-gnose', label: 'Gnose' },
+  { key: '1', cardId: 'card-altar-sphere', label: 'Esfera', labelKey: 'nav.sphere' as const },
+  { key: '2', cardId: 'card-followers', label: 'Fiéis', labelKey: 'nav.followers' as const },
+  { key: '3', cardId: 'card-incarnation', label: 'Encarnação', labelKey: 'nav.incarnation' as const },
+  { key: '4', cardId: 'card-fervor', label: 'Fervor', labelKey: 'nav.fervor' as const },
+  { key: '5', cardId: 'card-relics', label: 'Relíquias', labelKey: 'nav.relics' as const },
+  { key: '6', cardId: 'card-gnose', label: 'Gnose', labelKey: 'nav.gnosis' as const },
 ] as const;
 export const FERVOR_SHORTCUTS = ['q', 'w', 'e', 'r', 't', 'y'] as const;
 export const RELIC_SHORTCUTS = ['a', 's', 'd', 'f', 'g', 'h'] as const;

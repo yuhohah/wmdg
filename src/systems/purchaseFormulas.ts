@@ -1,7 +1,13 @@
 import { ETERNAL_RELIC_IDS, ETERNAL_RELIC_COST_GROWTH, ETERNAL_RELIC_FIXED_LEVELS } from '../config/relics.js';
 import type { GameStateManager } from '../core/GameState.js';
-import { GNOSE_UPGRADES, GNOSE_FORMULAS, PROGRESSION_BALANCE, GNOSE_PASSIVE_FORMULA } from '../config/gnose.js';
-import { INCARNATION_STAGES, BLESSING_SECONDS_PER_PRESS, BLESSING_MAX_SECONDS } from '../config/incarnation.js';
+import { GNOSE_UPGRADES, GNOSE_FORMULAS, PROGRESSION_BALANCE, getGnosePassiveFormula } from '../config/gnose.js';
+import {
+  INCARNATION_STAGES,
+  BLESSING_SECONDS_PER_PRESS,
+  BLESSING_MAX_SECONDS,
+  getIncarnationStageName,
+} from '../config/incarnation.js';
+import { t } from '../i18n/index.js';
 import {
   calculateExtraRelicsPerSecond,
   calculateFaithForNextGnose,
@@ -40,21 +46,31 @@ function followerBonusFormula(game: GameStateManager, bulk: boolean): string {
   const follower = game.followers[0];
   const scale = game.getDevoteeBaseMultiplier();
   const discount = game.getDevoteeCostDiscount();
+  const sacrificed = follower?.id === 'f_devotee' ? game.sacrificedFollowersThisRun : 0;
   const bulkCount = bulk && follower
-    ? Math.max(1, calculateMaxAffordableFollowers(follower, game.faithPoints, discount, scale).count)
+    ? Math.max(1, calculateMaxAffordableFollowers(follower, game.faithPoints, discount, scale, sacrificed).count)
     : 1;
   const deltaGain = game.getFollowerPurchaseFaithGain(bulk ? bulkCount : 1);
 
   const lines = [
-    `P(N) = N × M_fixos × Rito_Fiéis(N) × Sinergia_Gnose(N)`,
-    `• M_fixos (Fervor, Avatar, Relíquias, Gnose, Conquistas) = ×${formatNumber(constant)}`,
+    t('prog.formula.follower.header'),
+    t('prog.formula.follower.fixed', { mult: formatNumber(constant) }),
     ritual.level > 0
-      ? `• Rito_Fiéis(N) = 1 + (${ritual.level}^1,5 × N) / 50 (atual: ×${formatNumber(ritualEffect)})`
-      : `• Rito_Fiéis(N) = 1 (Rito em nível 0)`,
+      ? t('prog.formula.follower.ritualActive', {
+          level: formatNumber(ritual.level),
+          mult: formatNumber(ritualEffect),
+        })
+      : t('prog.formula.follower.ritualZero'),
     hasSynergy
-      ? `• Sinergia_Gnose(N) = ${synergyFormula} (atual: ×${formatNumber(synergyEffect)})`
-      : `• Sinergia_Gnose(N) = 1 (sem sinergia ativa)`,
-    `ΔFé/s = P(Fiéis + ${bulk ? `n` : '1'}) − P(Fiéis) = +${formatNumber(deltaGain)} Fé/s`,
+      ? t('prog.formula.follower.synergyActive', {
+          formula: synergyFormula,
+          mult: formatNumber(synergyEffect),
+        })
+      : t('prog.formula.follower.synergyNone'),
+    t('prog.formula.follower.delta', {
+      step: bulk ? 'n' : '1',
+      gain: formatNumber(deltaGain),
+    }),
   ];
   return lines.join('\n');
 }
@@ -63,88 +79,138 @@ function harmonicFormula(count: string): string {
   return `1 + √${count} × (1 + ${GNOSE_FORMULAS.harmonicBonus} × ${count}/(${count} + ${GNOSE_FORMULAS.harmonicHalfSaturation}))`;
 }
 
-const opusFormula = `(1 + ${coefficient(GNOSE_FORMULAS.arkBonusPerLevel)} × nível)`;
+function getOpusFormula(): string {
+  return t('prog.formula.opus', { bonus: coefficient(GNOSE_FORMULAS.arkBonusPerLevel) });
+}
 
-const gnoseBonuses: Record<string, string> = {
-  gn_init_faith: [
-    '• Escala de custo dos Fiéis: escala′ = escala − 0,01 (1,10 → 1,09)',
-    `• Sinergia dos Fiéis na Fé: M_sinergia = 1 + ${coefficient(PROGRESSION_BALANCE.earlySynergyScale)} × Fiéis^0,5`,
-    '• Fé inicial após Ascensão: Fé_inicial = 1.000 Fé',
-  ].join('\n'),
-  gn_memoria_selos: [
-    '• Preserva o Selo da Encarnação ao ascender (Fervor_base = 1/s)',
-    '• Libera compras em lote: Converter, Ritualizar (≤ 100) e Restaurar Máximo',
-  ].join('\n'),
-  gn_init_fervor: [
-    `• Rito "Produção de Fervor": M_Fervor/s(L) = base^(L^0,6), base 2 → ${coefficient(GNOSE_FORMULAS.fervorProductionBase)}`,
-    `• Custo por nível do Rito: escala′ = escala − ${coefficient(GNOSE_FORMULAS.fervorRitualCostStep)} (1,80 → 1,75 · +80% → +75%/nível)`,
-    '• Exemplo no nível 50: ×1.405 → ×3.460 Fervor/s (além de comprar mais níveis com o mesmo Fervor)',
-  ].join('\n'),
-  gn_relic_gain: [
-    `• Transmutação direta: M_Transmutação × ${coefficient(GNOSE_FORMULAS.relicDirectMultiplier)} (efeito imediato)`,
-    `• Rito "Ganho de Fragmentos" (requer Fênix): M_Rito(L) = base^(L^0,6), base 3 → ${coefficient(GNOSE_FORMULAS.relicProductionBase)}`,
-    `• Custo por nível do Rito: escala′ = escala − ${coefficient(GNOSE_FORMULAS.relicCostStep)} (5,00 → 4,90 · +400% → +390%/nível)`,
-    '• Exemplo no nível 20: ×757 → ×2.306 Fragmentos por Transmutação (~33% menos Fervor no 20º nível)',
-  ].join('\n'),
-  gn_automation: [
-    '• Ciclo (1s) Selos: rompe Selos fechados em ordem quando há saldo suficiente (Gnose abre em 1e15 Fé sem consumir saldo)',
-    '• Ciclo (1s) Fiéis: usa Converter Máximo com a Fé restante (Fé′ = Fé − Σ Custo(Fiéis))',
-  ].join('\n'),
-  gn_unlimited_relics: [
-    '• Limite de nível da Cornucópia e Tocha: 20 → ∞',
-    `• Custo após o ${ETERNAL_RELIC_FIXED_LEVELS}º nível: base × (${coefficient(ETERNAL_RELIC_COST_GROWTH)})^max(0, nível − ${ETERNAL_RELIC_FIXED_LEVELS - 1})`,
-  ].join('\n'),
-  gn_ritual_relic_automation: [
-    '• Ciclo (1s) Ritos: compra por maior ganho relativo / custo (1 nível ou máximo do painel, até 100)',
-    '• Ciclo (1s) Relíquias: prioriza Fênix e compra por maior retorno / custo (1 nível ou máximo do painel)',
-  ].join('\n'),
-  gn_followers_syn: [
-    `• Sinergia dos Fiéis na Fé: M_sinergia = 1 + Fiéis^${coefficient(PROGRESSION_BALANCE.congregationExponent)} (substitui 1 + ${coefficient(PROGRESSION_BALANCE.earlySynergyScale)} × √Fiéis)`,
-  ].join('\n'),
-  gn_bencao_eterna: [
-    '• Bênção da Encarnação permanente: M_Bênção = ×2 Fé/s (mantém 60s ativos)',
-    '• Ciclo (1s) Encarnação: evolui automaticamente para o próximo estágio liberado quando Fé ≥ Custo (paga o custo)',
-  ].join('\n'),
-  gn_keep_relics: [
-    '• Preserva 100% dos níveis das demais Relíquias após cada Ascensão',
-    '• Cornucópia e Tocha mantêm ⌊nível × 0,50⌋ em cada Ascensão',
-  ].join('\n'),
-  gn_eternal_memory: `• Com Cripta Eterna: Cornucópia e Tocha mantêm ⌊nível × ${coefficient(GNOSE_FORMULAS.opusRetention)}⌋ em cada Ascensão`,
-  gn_followers_economy: `• Preço unitário dos Fiéis: ×${coefficient(GNOSE_FORMULAS.followerCostFactor)}`,
-  gn_followers_cubic: `• Sinergia de Fé por clique e Fé/s: M = ${harmonicFormula('N')}, com N Fiéis`,
-  gn_gnose_mult: `• Ganho ao ascender: Gnose = ⌊(Fé / 1e15)^${coefficient(PROGRESSION_BALANCE.enlightenedExponent)}⌋ para Fé ≥ 1e15`,
-  gn_omniscience: `• Auto-Transmutação: ΔFragmentos/s = ${coefficient(GNOSE_FORMULAS.autoTransmutationFraction)} × Transmutação(Fé), além do Draupnir`,
-  gn_apotheosis: `• Preço unitário de todos os Ritos: ×${coefficient(GNOSE_FORMULAS.ritualCostFactor)}`,
-  gn_empyrean_fire: `• Fervor/s: ×(1 + ${coefficient(GNOSE_FORMULAS.empyreanBonusPerStage)} × (estágio − 1))`,
-  gn_perfect_opus: `• Arca: multiplica o efeito em Fé/s por ${opusFormula}`,
-};
+function getGnoseNodeBonusText(id: string): string | undefined {
+  switch (id) {
+    case 'gn_init_faith':
+      return t('prog.formula.gnose.gn_init_faith', {
+        scale: coefficient(PROGRESSION_BALANCE.earlySynergyScale),
+      });
+    case 'gn_memoria_selos':
+      return t('prog.formula.gnose.gn_memoria_selos');
+    case 'gn_init_fervor':
+      return t('prog.formula.gnose.gn_init_fervor', {
+        base: coefficient(GNOSE_FORMULAS.fervorProductionBase),
+        step: coefficient(GNOSE_FORMULAS.fervorRitualCostStep),
+      });
+    case 'gn_relic_gain':
+      return t('prog.formula.gnose.gn_relic_gain', {
+        mult: coefficient(GNOSE_FORMULAS.relicDirectMultiplier),
+        base: coefficient(GNOSE_FORMULAS.relicProductionBase),
+        step: coefficient(GNOSE_FORMULAS.relicCostStep),
+      });
+    case 'gn_automation':
+      return t('prog.formula.gnose.gn_automation');
+    case 'gn_unlimited_relics':
+      return t('prog.formula.gnose.gn_unlimited_relics', {
+        fixed: ETERNAL_RELIC_FIXED_LEVELS,
+        growth: coefficient(ETERNAL_RELIC_COST_GROWTH),
+        offset: ETERNAL_RELIC_FIXED_LEVELS - 1,
+      });
+    case 'gn_ritual_relic_automation':
+      return t('prog.formula.gnose.gn_ritual_relic_automation');
+    case 'gn_followers_syn':
+      return t('prog.formula.gnose.gn_followers_syn', {
+        exp: coefficient(PROGRESSION_BALANCE.congregationExponent),
+        earlyScale: coefficient(PROGRESSION_BALANCE.earlySynergyScale),
+      });
+    case 'gn_bencao_eterna':
+      return t('prog.formula.gnose.gn_bencao_eterna');
+    case 'gn_keep_relics':
+      return t('prog.formula.gnose.gn_keep_relics');
+    case 'gn_eternal_memory':
+      return t('prog.formula.gnose.gn_eternal_memory', {
+        retention: coefficient(GNOSE_FORMULAS.opusRetention),
+      });
+    case 'gn_followers_economy':
+      return t('prog.formula.gnose.gn_followers_economy', {
+        factor: coefficient(GNOSE_FORMULAS.followerCostFactor),
+      });
+    case 'gn_followers_cubic':
+      return t('prog.formula.gnose.gn_followers_cubic', {
+        formula: harmonicFormula('N'),
+      });
+    case 'gn_gnose_mult':
+      return t('prog.formula.gnose.gn_gnose_mult', {
+        exp: coefficient(PROGRESSION_BALANCE.enlightenedExponent),
+      });
+    case 'gn_omniscience':
+      return t('prog.formula.gnose.gn_omniscience', {
+        fraction: coefficient(GNOSE_FORMULAS.autoTransmutationFraction),
+      });
+    case 'gn_apotheosis':
+      return t('prog.formula.gnose.gn_apotheosis', {
+        factor: coefficient(GNOSE_FORMULAS.ritualCostFactor),
+      });
+    case 'gn_empyrean_fire':
+      return t('prog.formula.gnose.gn_empyrean_fire', {
+        bonus: coefficient(GNOSE_FORMULAS.empyreanBonusPerStage),
+      });
+    case 'gn_perfect_opus':
+      return t('prog.formula.gnose.gn_perfect_opus', {
+        formula: getOpusFormula(),
+      });
+    default:
+      return undefined;
+  }
+}
 
 /** Returns only mathematical purchase information, using the live economy's coefficients. */
 export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = false): PurchaseFormulas | null {
   const follower = game.followers.find(item => item.id === id);
   if (follower) {
+    const isDevotee = follower.id === 'f_devotee';
     const N = game.getTotalFollowersCount();
-    const scale = follower.id === 'f_devotee' ? game.getDevoteeBaseMultiplier() : follower.costMultiplier;
-    const discount = follower.id === 'f_devotee' ? game.getDevoteeCostDiscount() : 1;
+    const S = isDevotee ? game.sacrificedFollowersThisRun : 0;
+    const effectiveN = isDevotee ? game.getEffectiveFollowerCostCount(0) : follower.count;
+    const scale = isDevotee ? game.getDevoteeBaseMultiplier() : follower.costMultiplier;
+    const discount = isDevotee ? game.getDevoteeCostDiscount() : 1;
+    const followersHeraldMult = isDevotee ? game.getHeraldMultiplierForCurrency('followers') : 1;
+    const expLabel = S > 0 ? '(N + S)' : 'N';
+    const heraldFactorSuffix = followersHeraldMult > 1 ? ` [÷${formatNumber(followersHeraldMult)}]` : '';
     const single = discount < 1
-      ? `max(1, ⌊⌊${formatNumber(follower.baseCost)} × (${coefficient(scale)})^N⌋ × ${coefficient(discount)}⌋)`
-      : `max(1, ⌊${formatNumber(follower.baseCost)} × (${coefficient(scale)})^N⌋)`;
+      ? `max(1, ⌊⌊${formatNumber(follower.baseCost)} × (${coefficient(scale)})^${expLabel}⌋ × ${coefficient(discount)}⌋)${heraldFactorSuffix}`
+      : `max(1, ⌊${formatNumber(follower.baseCost)} × (${coefficient(scale)})^${expLabel}⌋)`;
     const nextCost = game.getItemCost(follower);
+    const countDisplay = S > 0
+      ? `${formatNumber(N)} + ${formatNumber(S)} = ${formatNumber(effectiveN)}`
+      : formatNumber(N);
     if (bulk) {
-      const { count: maxCount, totalCost } = calculateMaxAffordableFollowers(follower, game.faithPoints, discount, scale);
+      const { count: maxCount, totalCost } = calculateMaxAffordableFollowers(
+        follower,
+        game.faithPoints,
+        discount,
+        scale,
+        S
+      );
       return {
         cost: [
-          `C(n) = Σ[i=0…n−1] C(N + i) (n ≤ 10.000, C(n) ≤ Fé)`,
-          `Unitário: C(N) = ${single} Fé`,
-          `Atual (N = ${formatNumber(N)}, lote n = ${formatNumber(maxCount)}): ${formatNumber(totalCost)} Fé`,
+          t('prog.formula.follower.bulkRule'),
+          t('prog.formula.follower.bulkUnit', { single }),
+          t('prog.formula.follower.bulkCurrent', {
+            n: countDisplay,
+            max: formatNumber(maxCount),
+            total: formatNumber(totalCost),
+          }),
         ].join('\n'),
         bonus: followerBonusFormula(game, true),
       };
     }
+    const discountPart = discount < 1
+      ? `${t('prog.formula.follower.singleDiscount', { discount: coefficient(discount) })}${heraldFactorSuffix}`
+      : '';
     return {
       cost: [
-        `C(N) = ${single} Fé`,
-        `Atual (N = ${formatNumber(N)} Fiéis, escala = ${coefficient(scale)}${discount < 1 ? `, desc. = ×${coefficient(discount)}` : ''}): ${formatNumber(nextCost)} Fé`,
+        t('prog.formula.follower.singleRule', { single }),
+        t('prog.formula.follower.singleCurrent', {
+          n: countDisplay,
+          scale: coefficient(scale),
+          discountPart,
+          cost: formatNumber(nextCost),
+        }),
       ].join('\n'),
       bonus: followerBonusFormula(game, false),
     };
@@ -162,45 +228,68 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const fervorBase = game.hasGnoseUpgrade('gn_init_fervor') ? GNOSE_FORMULAS.fervorProductionBase : 2;
     const relicBase = game.hasGnoseUpgrade('gn_relic_gain') ? GNOSE_FORMULAS.relicProductionBase : 3;
     const scale = game.getFervorUpgradeCostMultiplier(ritual);
-    const single = `⌊${formatNumber(game.getFervorUpgradeCostBase(ritual))} × (${coefficient(scale)})^nível⌋`;
+    const single = t('prog.formula.fervor.singleExpr', {
+      base: formatNumber(game.getFervorUpgradeCostBase(ritual)),
+      scale: coefficient(scale),
+    });
     const totalCost = game.getFervorUpgradeBulkCost(ritual, step);
 
-    const transition = `Nível ${formatNumber(L)} → ${formatNumber(nextL)}: ×${formatNumber(currentEff)} → ×${formatNumber(nextEff)}`;
-    const effects: Record<string, string> = {
-      fu_prod: `M_Fervor/s(L) = ${coefficient(fervorBase)}^(L^0,6)\n${transition} Fervor/s`,
-      fu_effect: [
-        `M_efeito_Fervor(nível) = (1,25)^(nível^0,8)`,
-        `Bônus na Fé = (2 × log10(pico_Fervor / 10 + 1) + 1) × M_efeito_Fervor`,
+    const transition = t('prog.formula.fervor.transition', {
+      cur: formatNumber(L),
+      next: formatNumber(nextL),
+      curEff: formatNumber(currentEff),
+      nextEff: formatNumber(nextEff),
+    });
+    const direct = game.hasGnoseUpgrade('gn_relic_gain')
+      ? ` × ${coefficient(GNOSE_FORMULAS.relicDirectMultiplier)}`
+      : '';
+
+    let bonusText = '';
+    if (id === 'fu_prod') {
+      bonusText = t('prog.formula.fervor.fu_prod', { base: coefficient(fervorBase), transition });
+    } else if (id === 'fu_effect') {
+      bonusText = t('prog.formula.fervor.fu_effect', { transition });
+    } else if (id === 'fu_click') {
+      bonusText = t('prog.formula.fervor.fu_click', { transition });
+    } else if (id === 'fu_followers') {
+      bonusText = t('prog.formula.fervor.fu_followers', {
+        followers: formatNumber(followersCount),
         transition,
-      ].join('\n'),
-      fu_click: `M_Fé/clique(nível) = 1 + 4 × nível^2,6\n${transition} Fé/clique`,
-      fu_followers: [
-        `M_Fé/s(nível) = 1 + (nível^1,5 × Fiéis) / 50`,
-        `Com Fiéis = ${formatNumber(followersCount)} · ${transition} Fé/s`,
-      ].join('\n'),
-      fu_synergy: [
-        `M_Fervor/s(nível) = 1 + (nível^1,5 × log10(Fé + 1)) / 5`,
-        `Com Fé = ${formatNumber(Math.floor(game.faithPoints))} · ${transition} Fervor/s`,
-      ].join('\n'),
-      fu_relics: [
-        `M_Rito(L) = ${coefficient(relicBase)}^(L^0,6)`,
-        `Fragmentos = ⌊log2(Fé + 1) × M_Rito(L)${game.hasGnoseUpgrade('gn_relic_gain') ? ` × ${coefficient(GNOSE_FORMULAS.relicDirectMultiplier)}` : ''}⌋`,
-        `${transition} Fragmentos`,
-      ].join('\n'),
-    };
+      });
+    } else if (id === 'fu_synergy') {
+      bonusText = t('prog.formula.fervor.fu_synergy', {
+        faith: formatNumber(Math.floor(game.faithPoints)),
+        transition,
+      });
+    } else if (id === 'fu_relics') {
+      bonusText = t('prog.formula.fervor.fu_relics', {
+        base: coefficient(relicBase),
+        direct,
+        transition,
+      });
+    }
 
     return {
       cost: bulk
         ? [
-            `C(n) = Σ[i=0…n−1] C(nível + i) (n ≤ 100)`,
-            `Unitário: C(nível) = ${single} Fervor`,
-            `Atual (nível = ${formatNumber(L)}, +n = ${formatNumber(maxAffordable)}): ${formatNumber(totalCost)} Fervor`,
+            t('prog.formula.fervor.bulkRule'),
+            t('prog.formula.fervor.bulkUnit', { single }),
+            t('prog.formula.fervor.bulkCurrent', {
+              level: formatNumber(L),
+              count: formatNumber(maxAffordable),
+              cost: formatNumber(totalCost),
+            }),
           ].join('\n')
         : [
-            `C(nível) = ${single} Fervor`,
-            `Atual (nível = ${formatNumber(L)} → ${formatNumber(L + 1)}, escala = ${coefficient(scale)}): ${formatNumber(totalCost)} Fervor`,
+            t('prog.formula.fervor.singleRule', { single }),
+            t('prog.formula.fervor.singleCurrent', {
+              level: formatNumber(L),
+              next: formatNumber(L + 1),
+              scale: coefficient(scale),
+              cost: formatNumber(totalCost),
+            }),
           ].join('\n'),
-      bonus: effects[id],
+      bonus: bonusText,
     };
   }
 
@@ -215,7 +304,11 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const nextL = isMax ? L : Math.min(maxLevel, L + step);
     const isEternal = ETERNAL_RELIC_IDS.includes(relic.id);
     const single = isEternal
-      ? `${formatNumber(relic.cost)} × (${coefficient(ETERNAL_RELIC_COST_GROWTH)})^max(0, nível − ${ETERNAL_RELIC_FIXED_LEVELS - 1})`
+      ? t('prog.formula.relic.eternalSingle', {
+          cost: formatNumber(relic.cost),
+          growth: coefficient(ETERNAL_RELIC_COST_GROWTH),
+          offset: ETERNAL_RELIC_FIXED_LEVELS - 1,
+        })
       : formatNumber(relic.cost);
     const costNow = isMax ? 0 : (bulk ? getRelicUpgradeBulkCost(relic, step) : getRelicUpgradeCost(relic));
 
@@ -224,49 +317,69 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const peakRelics = Math.max(game.relicPoints, game.relicPeakThisRun);
     const draupnirRate = 0.05 * game.getRelicsToGet();
 
-    const relicBonuses: Record<string, string> = {
-      relic_cornucopia: [
-        `M_Fé/s(nível) = 1 + 0,20 × nível (+20% por nível)`,
-        `Nível ${formatNumber(L)}${isMax ? '' : ` → ${formatNumber(nextL)}`}: ×${formatNumber(1 + 0.2 * L)}${isMax ? '' : ` → ×${formatNumber(1 + 0.2 * nextL)}`} Fé/s`,
-      ].join('\n'),
-      relic_torch: [
-        `M_Fervor/s(nível) = 1 + 0,20 × nível (+20% por nível)`,
-        `Nível ${formatNumber(L)}${isMax ? '' : ` → ${formatNumber(nextL)}`}: ×${formatNumber(1 + 0.2 * L)}${isMax ? '' : ` → ×${formatNumber(1 + 0.2 * nextL)}`} Fervor/s`,
-      ].join('\n'),
-      relic_phoenix: [
-        `M_Fervor/s = ×1,5 (nível 1)`,
-        `Desbloqueia o Rito "Ganho de Fragmentos" (Rito_Fragmentos = 1)`,
-      ].join('\n'),
-      relic_caduceus: [
-        `escala_Fiéis(nível) = max(1,05; 1,10 − 0,005 × nível − redução_Emanação)`,
-        `Nível ${L}${isMax ? '' : ` → ${nextL}`}: escala ${coefficient(scaleAt(L))}${isMax ? '' : ` → ${coefficient(scaleAt(nextL))}`} (piso 1,05)`,
-      ].join('\n'),
-      relic_draupnir: [
-        `ΔFragmentos/s = 0,05 × Transmutação(Fé)`,
-        `Atual: +${formatNumber(draupnirRate)} Fragmentos/s (sem consumir Fé)`,
-      ].join('\n'),
-      relic_ark: [
-        `M_Fé/s(nível) = (log10(pico_Fragmentos + 1) + 1)^(1,2 × nível)${game.hasGnoseUpgrade('gn_perfect_opus') ? ` × ${opusFormula}` : ''}`,
-        `Com pico = ${formatNumber(Math.floor(peakRelics))} · Nível ${L}${isMax ? '' : ` → ${nextL}`}: ×${formatNumber(game.getArkFaithMultiplier(L))}${isMax ? '' : ` → ×${formatNumber(game.getArkFaithMultiplier(nextL))}`} Fé/s`,
-      ].join('\n'),
-    };
+    const nextPart = isMax ? '' : ` → ${formatNumber(nextL)}`;
+    let bonusText = '';
+    if (id === 'relic_cornucopia') {
+      bonusText = t('prog.formula.relic.cornucopia', {
+        cur: formatNumber(L),
+        nextPart,
+        curMult: formatNumber(1 + 0.2 * L),
+        nextMultPart: isMax ? '' : ` → ×${formatNumber(1 + 0.2 * nextL)}`,
+      });
+    } else if (id === 'relic_torch') {
+      bonusText = t('prog.formula.relic.torch', {
+        cur: formatNumber(L),
+        nextPart,
+        curMult: formatNumber(1 + 0.2 * L),
+        nextMultPart: isMax ? '' : ` → ×${formatNumber(1 + 0.2 * nextL)}`,
+      });
+    } else if (id === 'relic_phoenix') {
+      bonusText = t('prog.formula.relic.phoenix');
+    } else if (id === 'relic_caduceus') {
+      bonusText = t('prog.formula.relic.caduceus', {
+        cur: L,
+        nextPart: isMax ? '' : ` → ${nextL}`,
+        curScale: coefficient(scaleAt(L)),
+        nextScalePart: isMax ? '' : ` → ${coefficient(scaleAt(nextL))}`,
+      });
+    } else if (id === 'relic_draupnir') {
+      bonusText = t('prog.formula.relic.draupnir', { rate: formatNumber(draupnirRate) });
+    } else if (id === 'relic_ark') {
+      bonusText = t('prog.formula.relic.ark', {
+        opus: game.hasGnoseUpgrade('gn_perfect_opus') ? ` × ${getOpusFormula()}` : '',
+        peak: formatNumber(Math.floor(peakRelics)),
+        cur: L,
+        nextPart: isMax ? '' : ` → ${nextL}`,
+        curMult: formatNumber(game.getArkFaithMultiplier(L)),
+        nextMultPart: isMax ? '' : ` → ×${formatNumber(game.getArkFaithMultiplier(nextL))}`,
+      });
+    }
 
     return {
       cost: bulk
         ? [
-            `C(n) = Σ[i=0…n−1] C(nível + i) (n ≤ ${cap} − nível)`,
-            `Unitário: C(nível) = ${single} Fragmentos`,
+            t('prog.formula.relic.bulkRule', { cap }),
+            t('prog.formula.relic.bulkUnit', { single }),
             isMax
-              ? `Atual (nível ${formatNumber(L)} / ${cap}): Nível máximo atingido`
-              : `Atual (nível = ${formatNumber(L)}, +n = ${formatNumber(availCount)}): ${formatNumber(costNow)} Fragmentos`,
+              ? t('prog.formula.relic.maxed', { level: formatNumber(L), cap })
+              : t('prog.formula.relic.bulkCurrent', {
+                  level: formatNumber(L),
+                  count: formatNumber(availCount),
+                  cost: formatNumber(costNow),
+                }),
           ].join('\n')
         : [
-            `C(nível) = ${single} Fragmentos (nível < ${cap})`,
+            t('prog.formula.relic.singleRule', { single, cap }),
             isMax
-              ? `Atual (nível ${formatNumber(L)} / ${cap}): Nível máximo atingido`
-              : `Atual (nível ${formatNumber(L)} → ${formatNumber(L + 1)} de ${cap}): ${formatNumber(costNow)} Fragmentos`,
+              ? t('prog.formula.relic.maxed', { level: formatNumber(L), cap })
+              : t('prog.formula.relic.singleCurrent', {
+                  level: formatNumber(L),
+                  next: formatNumber(L + 1),
+                  cap,
+                  cost: formatNumber(costNow),
+                }),
           ].join('\n'),
-      bonus: relicBonuses[id],
+      bonus: bonusText,
     };
   }
 
@@ -275,44 +388,52 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const owned = game.hasGnoseUpgrade(gnose.id);
     const productionMultiplier = game.getTotalGnosePassiveMultiplier();
     const productionPercent = (productionMultiplier - 1) * 100;
+    const nodeBonus = getGnoseNodeBonusText(id);
+    const bonusLines = [
+      t('prog.formula.gnoseNode.bonusCurrent', {
+        mult: formatNumber(productionMultiplier),
+        pct: formatNumber(productionPercent),
+      }),
+      t('prog.formula.gnoseNode.bonusFormula', {
+        formula: getGnosePassiveFormula(),
+        total: formatNumber(game.totalGnoseEarned),
+      }),
+      t('prog.formula.gnoseNode.bonusNote'),
+    ];
+    if (nodeBonus) bonusLines.push(nodeBonus);
     return {
-      cost: `C = ${formatNumber(gnose.cost)} Gnose${owned ? ' (já assimilado)' : ''}`,
-      bonus: [
-        `Bônus atual por Gnose total: ×${formatNumber(productionMultiplier)} (+${formatNumber(productionPercent)}%) na Fé por clique, Fé/s e Fervor/s`,
-        `M = ${GNOSE_PASSIVE_FORMULA}; Gnose total obtida: ${formatNumber(game.totalGnoseEarned)}`,
-        'Gastar Gnose não reduz este bônus.',
-        gnoseBonuses[id],
-      ].join('\n'),
+      cost: t('prog.formula.gnoseNode.cost', {
+        cost: formatNumber(gnose.cost),
+        owned: owned ? t('prog.formula.gnoseNode.ownedSuffix') : '',
+      }),
+      bonus: bonusLines.join('\n'),
     };
   }
 
   const seal = game.unlocks.find(upg => upg.id === id);
   if (seal) {
     const exp = coefficient(game.getGnoseGainExponent());
-    const effects: Record<string, string> = {
-      unlock_incarnation: [
-        'Fervor_base/s = 1 Fervor/s',
-        'M_Fervor na Fé = (2 × log10(pico_Fervor / 10 + 1) + 1) × Rito_Efeito',
-        'M_Encarnação nos Fiéis = 1 + 1,5 × estágio × log10(1 + pico_Fervor / 150)',
-      ].join('\n'),
-      unlock_fervor_upgrades: [
-        'Libera os 6 Ritos de Fervor (Ritos_Fervor = 1)',
-        'Custo por Rito: C(nível) = ⌊base × escala^nível⌋ Fervor',
-      ].join('\n'),
-      unlock_relics: [
-        'Fragmentos_Transmutação = ⌊log2(Fé + 1) × M_Transmutação⌋',
-        'Fragmentos/s passivo = max(1, ⌊melhor_Transmutação / 10⌋)',
-      ].join('\n'),
-      unlock_gnose: [
-        `Gnose ao ascender = ⌊(Fé / 1e15)^${exp}⌋ (para Fé ≥ 1e15)`,
-        `M_Gnose passivo = ${GNOSE_PASSIVE_FORMULA}`,
-      ].join('\n'),
-    };
+    let bonusText = '';
+    if (id === 'unlock_incarnation') {
+      bonusText = t('prog.formula.seal.unlock_incarnation');
+    } else if (id === 'unlock_fervor_upgrades') {
+      bonusText = t('prog.formula.seal.unlock_fervor_upgrades');
+    } else if (id === 'unlock_relics') {
+      bonusText = t('prog.formula.seal.unlock_relics');
+    } else if (id === 'unlock_gnose') {
+      bonusText = t('prog.formula.seal.unlock_gnose', {
+        exp,
+        formula: getGnosePassiveFormula(),
+      });
+    }
     return {
       cost: seal.id === 'unlock_gnose'
-        ? 'C = 0 Fé (requer Fé ≥ 1e15; não consome sua Fé)'
-        : `C = ${formatNumber(seal.cost)} ${seal.costCurrency === 'faith' ? 'Fé' : 'Fervor'}`,
-      bonus: effects[id],
+        ? t('prog.formula.seal.gnoseCost')
+        : t('prog.formula.seal.standardCost', {
+            cost: formatNumber(seal.cost),
+            currency: seal.costCurrency === 'faith' ? t('resource.faith') : t('resource.fervor'),
+          }),
+      bonus: bonusText,
     };
   }
 
@@ -323,11 +444,22 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const curMult = game.getEffectiveIncarnationFollowerMultiplier();
     const nextMult = calculateIncarnationFollowerMultiplier(peakFervor, next.stage);
     return {
-      cost: `C(estágio ${next.stage} — ${next.name}) = ${formatNumber(game.getIncarnationStageCost(next))} Fé`,
+      cost: t('prog.formula.incarnation.cost', {
+        stage: next.stage,
+        name: getIncarnationStageName(next.stage),
+        cost: formatNumber(game.getIncarnationStageCost(next)),
+      }),
       bonus: [
-        `M_Fervor/s: ×${formatNumber(game.getIncarnationStageMultiplier())} → ×${formatNumber(game.getIncarnationStageMultiplier(next.stage))}`,
-        `M_Fiéis(estágio) = 1 + log10(1 + pico_Fervor / 150) × 1,5 × estágio`,
-        `Com pico = ${formatNumber(Math.floor(peakFervor))}: ×${formatNumber(curMult)} → ×${formatNumber(nextMult)} Fé/s`,
+        t('prog.formula.incarnation.bonusFervor', {
+          cur: formatNumber(game.getIncarnationStageMultiplier()),
+          next: formatNumber(game.getIncarnationStageMultiplier(next.stage)),
+        }),
+        t('prog.formula.incarnation.bonusFormula'),
+        t('prog.formula.incarnation.bonusPeak', {
+          peak: formatNumber(Math.floor(peakFervor)),
+          cur: formatNumber(curMult),
+          next: formatNumber(nextMult),
+        }),
       ].join('\n'),
     };
   }
@@ -339,11 +471,15 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const bestAfter = Math.max(game.bestRelicsToGet, toGet);
     const passiveBase = calculateExtraRelicsPerSecond(bestAfter);
     return {
-      cost: `Consome 100% da Fé atual (${formatNumber(faith)} Fé) · recarga manual: 3s`,
+      cost: t('prog.formula.transmute.cost', { faith: formatNumber(faith) }),
       bonus: [
-        `Fragmentos = ⌊log2(Fé + 1) × M_Transmutação⌋`,
-        `Com Fé = ${formatNumber(faith)} e M_Transmutação = ×${formatNumber(relicMult)}: +${formatNumber(toGet)} Fragmentos`,
-        `Base passiva: max(1, ⌊melhor_Transmutação / 10⌋) = +${formatNumber(passiveBase)} Fragmentos/s`,
+        t('prog.formula.transmute.formula'),
+        t('prog.formula.transmute.current', {
+          faith: formatNumber(faith),
+          mult: formatNumber(relicMult),
+          gain: formatNumber(toGet),
+        }),
+        t('prog.formula.transmute.passive', { passive: formatNumber(passiveBase) }),
       ].join('\n'),
     };
   }
@@ -356,13 +492,22 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const nextPassive = calculateTotalGnoseMultiplier(game.totalGnoseEarned + toGet);
     return {
       cost: [
-        `Reinicia o ciclo terreno (requer Fé ≥ 1e15; atual: ${formatNumber(Math.floor(game.faithPoints))} Fé)`,
-        `Próxima Gnose (+${formatNumber(toGet + 1)}): requer ${formatNumber(nextFaith)} Fé`,
+        t('prog.formula.ascension.costMain', { faith: formatNumber(Math.floor(game.faithPoints)) }),
+        t('prog.formula.ascension.costNext', {
+          next: formatNumber(toGet + 1),
+          faith: formatNumber(nextFaith),
+        }),
       ].join('\n'),
       bonus: [
-        `Gnose = ⌊(Fé / 1e15)^${coefficient(exp)}⌋ = +${formatNumber(toGet)} Gnose`,
-        `M_Gnose passivo = ${GNOSE_PASSIVE_FORMULA}`,
-        `Com Ascensão: ×${formatNumber(curPassive)} → ×${formatNumber(nextPassive)} em Fé e Fervor`,
+        t('prog.formula.ascension.gain', {
+          exp: coefficient(exp),
+          gain: formatNumber(toGet),
+        }),
+        t('prog.formula.ascension.passive', { formula: getGnosePassiveFormula() }),
+        t('prog.formula.ascension.preview', {
+          cur: formatNumber(curPassive),
+          next: formatNumber(nextPassive),
+        }),
       ].join('\n'),
     };
   }
@@ -371,9 +516,15 @@ export function getPurchaseFormulas(game: GameStateManager, id: string, bulk = f
     const eternal = game.hasGnoseUpgrade('gn_bencao_eterna') && game.isIncarnationUnlocked();
     return {
       cost: eternal
-        ? `Vigília Perpétua ativa: duração mantida em ${BLESSING_MAX_SECONDS}s sem precisar clicar`
-        : `Clique no Altar: +${BLESSING_SECONDS_PER_PRESS}s por clique (acumula até ${BLESSING_MAX_SECONDS}s)`,
-      bonus: `M_Bênção = ×2 Fé/s enquanto o temporizador estiver ativo (${Math.ceil(game.incarnationBoostTimer)}s / ${BLESSING_MAX_SECONDS}s)`,
+        ? t('prog.formula.blessing.costEternal', { max: BLESSING_MAX_SECONDS })
+        : t('prog.formula.blessing.costManual', {
+            perPress: BLESSING_SECONDS_PER_PRESS,
+            max: BLESSING_MAX_SECONDS,
+          }),
+      bonus: t('prog.formula.blessing.bonus', {
+        current: Math.ceil(game.incarnationBoostTimer),
+        max: BLESSING_MAX_SECONDS,
+      }),
     };
   }
 

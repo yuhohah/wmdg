@@ -8,9 +8,11 @@ import type {
   BossRiftKind,
   FervorUpgrade,
   GnoseBoss,
+  PendingHeraldEntitle,
   RelicUpgrade,
 } from '../types.js';
 import { GNOSE_UPGRADES } from '../config/gnose.js';
+import { HERALD_BALANCE } from '../config/heralds.js';
 import {
   BOSS_ANUBIS_WRONG_SCALE_MULT,
   BOSS_CHAOS_SEAL_MISS_MULT,
@@ -69,15 +71,32 @@ export interface BossCombatStateHost {
   activeBossBattle: ActiveBossBattle | null;
   riftIdCounter: number;
   miracleIdCounter: number;
+  pendingHeraldEntitle?: PendingHeraldEntitle | null;
+  bestBossRushTimeSec?: number | null;
+  bestBossRushParries?: number;
+  onBossRushStageAdvance?: (info: {
+    prevBoss: GnoseBoss;
+    nextBoss: GnoseBoss;
+    nextIndex: number;
+    totalStages: number;
+    healed: number;
+    parriesSoFar: number;
+  }) => void;
   onBossBattleFinished?: (result: {
     boss: GnoseBoss;
     victory: boolean;
+    firstClear?: boolean;
+    isBestTime?: boolean;
     isRematch?: boolean;
     isPractice?: boolean;
     durationSec?: number;
     cultReadiness?: number;
     cursePurified?: boolean;
     curseStacks?: number;
+    isBossRush?: boolean;
+    rushParries?: number;
+    rushDurationSec?: number;
+    rushStagesCleared?: number;
   }) => void;
   getTotalFollowersCount(): number;
   getFaithPerSecond(): number;
@@ -88,6 +107,8 @@ export interface BossCombatStateHost {
   isGnoseUnlocked(): boolean;
   hasGnoseUpgrade(upgradeId: string): boolean;
   areMiraclesUnlocked(): boolean;
+  canStartBossRush?(): boolean;
+  recordMiracleCollected?(): void;
 }
 
 export interface BossRiftClickResult {
@@ -496,6 +517,44 @@ export function startBossBattle(
   return true;
 }
 
+export function startBossRush(
+  state: BossCombatStateHost,
+  options?: { awaitProcession?: boolean }
+): boolean {
+  if (state.canStartBossRush ? !state.canStartBossRush() : Boolean(state.activeBossBattle)) {
+    return false;
+  }
+  const firstBoss = COMBAT_BOSSES[0];
+  if (!firstBoss) return false;
+
+  state.activeBossBattle = {
+    bossId: firstBoss.id,
+    bossHp: firstBoss.maxHp,
+    bossMaxHp: firstBoss.maxHp,
+    altarIntegrity: BOSS_MAX_ALTAR_INTEGRITY,
+    maxAltarIntegrity: BOSS_MAX_ALTAR_INTEGRITY,
+    riftSpawnTimerSec: firstBoss.riftIntervalSec * 0.65,
+    activeRifts: [],
+    riftsShattered: 0,
+    riftsMissed: 0,
+    combatStarted: options?.awaitProcession ? false : true,
+    phase: 1,
+    comboStreak: 0,
+    activeMiracle: null,
+    miracleSpawnTimerSec: 11,
+    highestPhaseShocked: 1,
+    isRematch: true,
+    isPractice: false,
+    elapsedCombatSec: 0,
+    attackWaveCounter: 0,
+    isBossRush: true,
+    rushIndex: 0,
+    rushTotalElapsedSec: 0,
+    rushTotalParries: 0,
+  };
+  return true;
+}
+
 export function beginBossCombat(state: BossCombatStateHost): void {
   if (state.activeBossBattle) {
     state.activeBossBattle.combatStarted = true;
@@ -586,6 +645,7 @@ export function clickBossMiracle(
   const healed = battle.altarIntegrity - before;
   battle.activeMiracle = null;
   battle.miracleSpawnTimerSec = 10 + ((state.miracleIdCounter * 3) % 5);
+  state.recordMiracleCollected?.();
   return { healed, triggered: true, integrityAfter: battle.altarIntegrity };
 }
 
@@ -945,6 +1005,9 @@ export function clickBossRift(
 
   battle.activeRifts.splice(idx, 1);
   battle.riftsShattered += 1;
+  if (battle.isBossRush) {
+    battle.rushTotalParries = (battle.rushTotalParries ?? 0) + 1;
+  }
 
   let specialBonusTriggered = false;
   const miracleAwakened = false;
@@ -979,7 +1042,7 @@ export function clickBossRift(
 
 export function retreatBossBattle(state: BossCombatStateHost): void {
   const battle = state.activeBossBattle;
-  if (battle?.bossId === 'boss_demiurge' && !battle.isPractice) {
+  if (battle?.bossId === 'boss_demiurge' && !battle.isPractice && !battle.isBossRush) {
     state.demiurge.phase = battle.isRematch ? 'defeated' : 'walking';
     state.demiurge.elapsed = 0;
   }
@@ -1006,6 +1069,118 @@ export function completeBossBattle(state: BossCombatStateHost, victory: boolean)
   const isRematch = battle.isRematch === true;
   const durationSec = Math.max(0.1, battle.elapsedCombatSec ?? 0);
   const cultReadiness = boss ? calculateBossCombatBreakdown(state, boss.id).cultReadiness : 0;
+
+  if (battle.isBossRush) {
+    const currentIndex = battle.rushIndex ?? 0;
+    const currentBoss = boss ?? COMBAT_BOSSES[currentIndex] ?? COMBAT_BOSSES[0];
+    const totalElapsed = (battle.rushTotalElapsedSec ?? 0) + (battle.elapsedCombatSec ?? 0);
+    const parriesSoFar = battle.rushTotalParries ?? battle.riftsShattered;
+
+    if (victory && currentIndex < COMBAT_BOSSES.length - 1) {
+      const nextIndex = currentIndex + 1;
+      const nextBoss = COMBAT_BOSSES[nextIndex];
+      const nextIntegrity = Math.min(
+        battle.maxAltarIntegrity,
+        battle.altarIntegrity + HERALD_BALANCE.bossRushHealPerStage
+      );
+      const healed = Math.max(0, nextIntegrity - battle.altarIntegrity);
+
+      state.activeBossBattle = {
+        bossId: nextBoss.id,
+        bossHp: nextBoss.maxHp,
+        bossMaxHp: nextBoss.maxHp,
+        altarIntegrity: nextIntegrity,
+        maxAltarIntegrity: battle.maxAltarIntegrity,
+        riftSpawnTimerSec: nextBoss.riftIntervalSec,
+        activeRifts: [],
+        riftsShattered: parriesSoFar,
+        riftsMissed: battle.riftsMissed,
+        combatStarted: true,
+        phase: 1,
+        comboStreak: battle.comboStreak ?? 0,
+        activeMiracle: null,
+        miracleSpawnTimerSec: 11,
+        highestPhaseShocked: 1,
+        isRematch: true,
+        isPractice: false,
+        elapsedCombatSec: 0,
+        attackWaveCounter: 0,
+        ritualOutcome: undefined,
+        isBossRush: true,
+        rushIndex: nextIndex,
+        rushTotalElapsedSec: totalElapsed,
+        rushTotalParries: parriesSoFar,
+      };
+
+      state.onBossRushStageAdvance?.({
+        prevBoss: currentBoss,
+        nextBoss,
+        nextIndex,
+        totalStages: COMBAT_BOSSES.length,
+        healed,
+        parriesSoFar,
+      });
+      return;
+    }
+
+    state.activeBossBattle = null;
+
+    const rushDurationSec = Math.max(0, totalElapsed);
+    const rushParries = parriesSoFar;
+
+    if (victory) {
+      const isBestTime =
+        state.bestBossRushTimeSec === null ||
+        state.bestBossRushTimeSec === undefined ||
+        rushDurationSec < state.bestBossRushTimeSec;
+      if (isBestTime) {
+        state.bestBossRushTimeSec = rushDurationSec;
+      }
+      if (rushParries > (state.bestBossRushParries ?? 0)) {
+        state.bestBossRushParries = rushParries;
+      }
+      state.pendingHeraldEntitle = {
+        parries: rushParries,
+        durationSec: rushDurationSec,
+      };
+
+      state.onBossBattleFinished?.({
+        victory: true,
+        boss: currentBoss,
+        firstClear: false,
+        durationSec: rushDurationSec,
+        cultReadiness,
+        cursePurified: false,
+        curseStacks: getBossCurseStacks(state),
+        isRematch: true,
+        isPractice: false,
+        isBestTime,
+        isBossRush: true,
+        rushParries,
+        rushDurationSec,
+        rushStagesCleared: COMBAT_BOSSES.length,
+      });
+      return;
+    }
+
+    state.onBossBattleFinished?.({
+      victory: false,
+      boss: currentBoss,
+      firstClear: false,
+      durationSec: rushDurationSec,
+      cultReadiness,
+      cursePurified: false,
+      curseStacks: getBossCurseStacks(state),
+      isRematch: true,
+      isPractice: false,
+      isBossRush: true,
+      rushParries,
+      rushDurationSec,
+      rushStagesCleared: currentIndex,
+    });
+    return;
+  }
+
   state.activeBossBattle = null;
 
   if (battle.bossId === 'boss_demiurge' && !battle.isPractice) {

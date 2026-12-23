@@ -1,4 +1,5 @@
 import type { BossRift } from '../../../types.js';
+import { getLocale, t, type Locale } from '../../../i18n/index.js';
 import {
   ritualPointer,
   ritualJudgement,
@@ -14,6 +15,12 @@ export class DemiurgeRitualDial {
   private observedAt = 0;
   private position = -1;
   private displayedElapsed = 0;
+  private lastLocale: Locale = getLocale();
+  private titleEl: HTMLElement;
+  private moonCaptionEl: SVGTextElement;
+  private sunCaptionEl: SVGTextElement;
+  private centerLabelEl: SVGTextElement;
+  private hintEl: HTMLElement;
   private needle: SVGGElement;
   private readout: HTMLElement;
   private passEl: HTMLElement;
@@ -22,10 +29,7 @@ export class DemiurgeRitualDial {
     b.type = 'button';
     b.className = 'boss-rift-target demiurge-ritual-dial';
     b.dataset.riftId = id;
-    b.setAttribute(
-      'aria-label',
-      'Ritual Sol e Lua: clique ou toque no mostrador quando o ponteiro cruzar a faixa verde central'
-    );
+    b.setAttribute('aria-label', t('gnose.ritual.aria'));
     const half = (RITUAL_SAFE_HALF_WIDTH * 72 * Math.PI) / 180;
     const sx = (120 * Math.sin(half)).toFixed(2);
     const sy = (160 - 120 * Math.cos(half)).toFixed(2);
@@ -35,8 +39,8 @@ export class DemiurgeRitualDial {
     const tyOut = (160 - 133 * Math.cos(half)).toFixed(2);
     b.innerHTML = `
       <header class="ritual-dial-header">
-        <strong>RITUAL SOL E LUA</strong>
-        <span class="ritual-pass">Passagem 1/4</span>
+        <strong class="ritual-title">${t('gnose.ritual.title')}</strong>
+        <span class="ritual-pass">${t('gnose.ritual.pass', { pass: 1, total: 4 })}</span>
       </header>
       <svg viewBox="0 0 320 182" aria-hidden="true">
         <path class="ritual-track-moon" d="M45.87 122.92 A120 120 0 0 1 ${160 - Number(sx)} ${sy}"/>
@@ -47,9 +51,9 @@ export class DemiurgeRitualDial {
         <line class="ritual-tick" x1="${160 + Number(txIn)}" y1="${tyIn}" x2="${160 + Number(txOut)}" y2="${tyOut}"/>
         <text x="26" y="148" class="ritual-moon">☾</text>
         <text x="294" y="148" class="ritual-sun">☀</text>
-        <text x="54" y="172" class="ritual-side-caption ritual-moon-caption">CURA BOSS</text>
-        <text x="266" y="172" class="ritual-side-caption ritual-sun-caption">FERE ESFERA</text>
-        <text x="160" y="21" class="ritual-center-label">▼ APARE AQUI ▼</text>
+        <text x="54" y="172" class="ritual-side-caption ritual-moon-caption">${t('gnose.ritual.moonCaption')}</text>
+        <text x="266" y="172" class="ritual-side-caption ritual-sun-caption">${t('gnose.ritual.sunCaption')}</text>
+        <text x="160" y="21" class="ritual-center-label">${t('gnose.ritual.centerLabel')}</text>
         <g class="ritual-needle">
           <path d="M160 160 L160 39"/>
           <path d="M153 52 L160 36 L167 52"/>
@@ -57,7 +61,12 @@ export class DemiurgeRitualDial {
         <circle cx="160" cy="160" r="7" class="ritual-pivot"/>
       </svg>
       <strong class="ritual-readout" role="status" aria-live="polite"></strong>
-      <small>Toque quando o ponteiro cruzar o <b>centro verde</b></small>`;
+      <small class="ritual-hint">${t('gnose.ritual.hintHtml')}</small>`;
+    this.titleEl = b.querySelector<HTMLElement>('.ritual-title')!;
+    this.moonCaptionEl = b.querySelector<SVGTextElement>('.ritual-moon-caption')!;
+    this.sunCaptionEl = b.querySelector<SVGTextElement>('.ritual-sun-caption')!;
+    this.centerLabelEl = b.querySelector<SVGTextElement>('.ritual-center-label')!;
+    this.hintEl = b.querySelector<HTMLElement>('.ritual-hint')!;
     this.needle = b.querySelector<SVGGElement>('.ritual-needle')!;
     this.readout = b.querySelector<HTMLElement>('.ritual-readout')!;
     this.passEl = b.querySelector<HTMLElement>('.ritual-pass')!;
@@ -69,7 +78,21 @@ export class DemiurgeRitualDial {
       resolve(this.position);
     });
   }
+
+  refreshLocale(): void {
+    this.lastLocale = getLocale();
+    this.element.setAttribute('aria-label', t('gnose.ritual.aria'));
+    this.titleEl.textContent = t('gnose.ritual.title');
+    this.moonCaptionEl.textContent = t('gnose.ritual.moonCaption');
+    this.sunCaptionEl.textContent = t('gnose.ritual.sunCaption');
+    this.centerLabelEl.textContent = t('gnose.ritual.centerLabel');
+    this.hintEl.innerHTML = t('gnose.ritual.hintHtml');
+  }
+
   update(rift: BossRift, speed: number): void {
+    if (getLocale() !== this.lastLocale) {
+      this.refreshLocale();
+    }
     const now = performance.now();
     if (rift.remainingSec !== this.remaining) {
       this.remaining = rift.remainingSec;
@@ -86,12 +109,14 @@ export class DemiurgeRitualDial {
     const passInfo = ritualPassInfo(this.displayedElapsed);
     this.passEl.textContent =
       passInfo.pass >= passInfo.total
-        ? `Última chance (${passInfo.pass}/${passInfo.total})`
-        : `Passagem ${passInfo.pass}/${passInfo.total}`;
+        ? t('gnose.ritual.lastChance', { pass: passInfo.pass, total: passInfo.total })
+        : t('gnose.ritual.pass', { pass: passInfo.pass, total: passInfo.total });
     this.readout.textContent =
       result.side === 'center'
-        ? '\u2726 ZONA VERDE — APARE AGORA! \u2726'
-        : `${result.side === 'moon' ? '\u263e Lua · cura boss' : '\u2600 Sol · fere Esfera'} ${formatFixed(result.percent, 1)}%`;
+        ? t('gnose.ritual.readoutGreen')
+        : t(result.side === 'moon' ? 'gnose.ritual.readoutMoon' : 'gnose.ritual.readoutSun', {
+            pct: formatFixed(result.percent, 1),
+          });
     this.element.classList.toggle('in-safe-zone', result.side === 'center');
     this.element.classList.toggle('is-moon-side', result.side === 'moon');
     this.element.classList.toggle('is-sun-side', result.side === 'sun');

@@ -4,15 +4,18 @@ import { computeSaveSignature, verifySaveSignature } from './saveSignature.js';
 
 import type {
   Achievement,
+  ActiveHeraldState,
   BuyableItem,
   FervorUpgrade,
   GameState as GameStateSnapshot,
   GnoseSaveData,
   MechanicUnlock,
+  PendingHeraldEntitle,
   RelicUpgrade,
 } from '../types.js';
 import { INCARNATION_STAGES } from '../config/incarnation.js';
 import { GNOSE_BOSSES } from '../config/bosses.js';
+import { isValidActiveHeraldState } from '../config/heralds.js';
 import {
   GNOSE_UPGRADES,
   LEGACY_GNOSE_AUTOMATIONS,
@@ -63,6 +66,9 @@ export interface SaveData {
     convertMaxUnlocked?: boolean;
     bulkFervorEnabled?: boolean;
     bulkRelicsEnabled?: boolean;
+    miraclesCollectedThisRun?: number;
+    totalMiraclesCollected?: number;
+    sacrificedFollowersThisRun?: number;
   };
   followers: Array<{ id: string; count: number }>;
   fervorUpgrades: Array<{ id: string; level: number }>;
@@ -80,6 +86,8 @@ const integer = (value: unknown) => nonnegative(value) && Number.isInteger(value
 const strings = (value: unknown) => Array.isArray(value) && value.every(item => typeof item === 'string');
 const optional = (object: Record<string, unknown>, key: string, check: (value: unknown) => boolean) =>
   object[key] === undefined || check(object[key]);
+const isPendingHeraldEntitle = (value: unknown): value is PendingHeraldEntitle =>
+  record(value) && integer(value.parries) && nonnegative(value.durationSec);
 
 /** Check the actual persistence boundary, including legacy optional fields, before any mutation. */
 export function isValidSaveData(value: unknown): value is SaveData {
@@ -90,6 +98,8 @@ export function isValidSaveData(value: unknown): value is SaveData {
   if (!integer(stats.totalClicks) || !integer(stats.incarnationStage) || stats.incarnationStage === 0) return false;
   if (!['fervorPeakThisRun', 'relicPeakThisRun', 'totalFervorGenerated', 'totalRelicsGenerated', 'incarnationBoostTimer', 'gameStartedAtMs']
     .every(key => optional(stats, key, nonnegative))) return false;
+  if (!['miraclesCollectedThisRun', 'totalMiraclesCollected', 'sacrificedFollowersThisRun']
+    .every(key => optional(stats, key, integer))) return false;
   if (!['hasSeenIntro', 'nerdsEnabled', 'hideGuidance', 'showHotkeys', 'hapticsEnabled', 'convertMaxUnlocked', 'bulkFervorEnabled', 'bulkRelicsEnabled'].every(key => optional(stats, key, v => typeof v === 'boolean'))) return false;
   if (!optional(stats, 'targetFps', v => v === 30 || v === 60)) return false;
   if (!optional(stats, 'seenCardTutorials', strings) || !optional(stats, 'campaignEnding', v => typeof v === 'string' && ['pending', 'completed', 'freeplay'].includes(v))) return false;
@@ -101,13 +111,17 @@ export function isValidSaveData(value: unknown): value is SaveData {
   if (value.gnose !== undefined) {
     if (!record(value.gnose)) return false;
     const gnose = value.gnose;
-    if (!['gnosePoints', 'totalGnoseEarned', 'bossCurseTimerSec', 'automationAccumulatorSec', 'sphereAutoAccumulatorSec', 'autoFollowersBudget', 'autoFervorBudget']
+    if (!['gnosePoints', 'totalGnoseEarned', 'bossCurseTimerSec', 'automationAccumulatorSec', 'sphereAutoAccumulatorSec', 'autoFollowersBudget', 'autoFervorBudget', 'hadesDrainAccumulatorSec']
       .every(key => optional(gnose, key, nonnegative)) || !optional(gnose, 'gnoseResets', integer)) return false;
     if (!optional(gnose, 'bossCurseStacks', integer) || !optional(gnose, 'bossCurseBossId', v => v === null || typeof v === 'string')) return false;
     if (!['unlockedUpgrades', 'defeatedBosses', 'maxCurseDefeatedBosses'].every(key => optional(gnose, key, strings))) return false;
     if (!['confirmReset', 'skipBossProcession', 'autoFollowersEnabled', 'autoFervorEnabled', 'autoIncarnationEnabled', 'autoRelicsEnabled', 'autoRelicUpgradesEnabled']
       .every(key => optional(gnose, key, v => typeof v === 'boolean'))) return false;
     if (!optional(gnose, 'bestBossTimesSec', times => record(times) && Object.values(times).every(time => nonnegative(time) && time > 0))) return false;
+    if (!optional(gnose, 'activeHerald', v => v === null || isValidActiveHeraldState(v))) return false;
+    if (!optional(gnose, 'pendingHeraldEntitle', v => v === null || isPendingHeraldEntitle(v))) return false;
+    if (!optional(gnose, 'bestBossRushTimeSec', v => v === null || nonnegative(v))) return false;
+    if (!optional(gnose, 'bestBossRushParries', integer)) return false;
   }
   return true;
 }
@@ -283,6 +297,9 @@ export interface SaveStateHost {
   bulkFervorEnabled: boolean;
   bulkRelicsEnabled: boolean;
   nerdsEnabled: boolean;
+  miraclesCollectedThisRun: number;
+  totalMiraclesCollected: number;
+  sacrificedFollowersThisRun: number;
   followers: BuyableItem[];
   fervorUpgrades: FervorUpgrade[];
   relicUpgrades: RelicUpgrade[];
@@ -298,6 +315,11 @@ export interface SaveStateHost {
   bossCurseTimerSec: number;
   bossCurseStacks: number;
   bossCurseBossId: string | null;
+  activeHerald: ActiveHeraldState | null;
+  pendingHeraldEntitle: PendingHeraldEntitle | null;
+  bestBossRushTimeSec: number | null;
+  bestBossRushParries: number;
+  hadesDrainAccumulatorSec: number;
   gnoseAutoAccumulatorSec: number;
   sphereAutoAccumulatorSec: number;
   confirmGnoseReset: boolean;
@@ -349,6 +371,9 @@ export function buildSaveDataFromState(state: SaveStateHost): SaveData {
       bulkFervorEnabled: state.bulkFervorEnabled,
       bulkRelicsEnabled: state.bulkRelicsEnabled,
       nerdsEnabled: state.nerdsEnabled,
+      miraclesCollectedThisRun: state.miraclesCollectedThisRun,
+      totalMiraclesCollected: state.totalMiraclesCollected,
+      sacrificedFollowersThisRun: state.sacrificedFollowersThisRun,
     },
     followers: state.followers.map((f) => ({ id: f.id, count: f.count })),
     fervorUpgrades: state.fervorUpgrades.map((u) => ({ id: u.id, level: u.level })),
@@ -375,6 +400,17 @@ export function buildSaveDataFromState(state: SaveStateHost): SaveData {
       autoIncarnationEnabled: state.autoIncarnationEnabled,
       autoRelicsEnabled: state.autoRelicsEnabled,
       autoRelicUpgradesEnabled: state.autoRelicUpgradesEnabled,
+      activeHerald: state.activeHerald
+        ? state.activeHerald.id === 'chaos'
+          ? { id: 'chaos', rolls: state.activeHerald.rolls.map((r) => ({ currency: r.currency, mult: r.mult })) }
+          : { ...state.activeHerald }
+        : null,
+      pendingHeraldEntitle: state.pendingHeraldEntitle
+        ? { parries: state.pendingHeraldEntitle.parries, durationSec: state.pendingHeraldEntitle.durationSec }
+        : null,
+      bestBossRushTimeSec: state.bestBossRushTimeSec,
+      bestBossRushParries: state.bestBossRushParries,
+      hadesDrainAccumulatorSec: state.hadesDrainAccumulatorSec,
     },
   };
 }
@@ -434,6 +470,20 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
   state.convertMaxUnlocked = save.stats.convertMaxUnlocked === true;
   state.bulkFervorEnabled = save.stats.bulkFervorEnabled === true;
   state.bulkRelicsEnabled = save.stats.bulkRelicsEnabled === true;
+  state.miraclesCollectedThisRun =
+    typeof save.stats.miraclesCollectedThisRun === 'number' && Number.isFinite(save.stats.miraclesCollectedThisRun)
+      ? Math.max(0, Math.floor(save.stats.miraclesCollectedThisRun))
+      : 0;
+  state.totalMiraclesCollected = Math.max(
+    state.miraclesCollectedThisRun,
+    typeof save.stats.totalMiraclesCollected === 'number' && Number.isFinite(save.stats.totalMiraclesCollected)
+      ? Math.max(0, Math.floor(save.stats.totalMiraclesCollected))
+      : 0
+  );
+  state.sacrificedFollowersThisRun =
+    typeof save.stats.sacrificedFollowersThisRun === 'number' && Number.isFinite(save.stats.sacrificedFollowersThisRun)
+      ? Math.max(0, Math.floor(save.stats.sacrificedFollowersThisRun))
+      : 0;
   state.seenCardTutorials = new Set(
     Array.isArray(save.stats.seenCardTutorials)
       ? save.stats.seenCardTutorials.filter((id) => typeof id === 'string')
@@ -569,6 +619,30 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
       typeof save.gnose.autoRelicUpgradesEnabled === 'boolean'
         ? save.gnose.autoRelicUpgradesEnabled
         : true;
+    state.activeHerald = isValidActiveHeraldState(save.gnose.activeHerald)
+      ? save.gnose.activeHerald.id === 'chaos'
+        ? { id: 'chaos', rolls: save.gnose.activeHerald.rolls.map((r) => ({ currency: r.currency, mult: r.mult })) }
+        : { ...save.gnose.activeHerald }
+      : null;
+    state.pendingHeraldEntitle = isPendingHeraldEntitle(save.gnose.pendingHeraldEntitle)
+      ? {
+          parries: save.gnose.pendingHeraldEntitle.parries,
+          durationSec: save.gnose.pendingHeraldEntitle.durationSec,
+        }
+      : null;
+    state.bestBossRushTimeSec =
+      typeof save.gnose.bestBossRushTimeSec === 'number' &&
+      Number.isFinite(save.gnose.bestBossRushTimeSec) &&
+      save.gnose.bestBossRushTimeSec >= 0
+        ? save.gnose.bestBossRushTimeSec
+        : null;
+    state.bestBossRushParries =
+      typeof save.gnose.bestBossRushParries === 'number' && Number.isFinite(save.gnose.bestBossRushParries)
+        ? Math.max(0, Math.floor(save.gnose.bestBossRushParries))
+        : 0;
+    state.hadesDrainAccumulatorSec = Number.isFinite(save.gnose.hadesDrainAccumulatorSec)
+      ? Math.max(0, Math.min(1, save.gnose.hadesDrainAccumulatorSec!))
+      : 0;
   } else {
     state.gnosePoints = 0;
     state.totalGnoseEarned = 0;
@@ -580,6 +654,11 @@ export function applySaveDataToState(state: SaveStateHost, save: SaveData): void
     state.bossCurseTimerSec = 0;
     state.bossCurseStacks = 0;
     state.bossCurseBossId = null;
+    state.activeHerald = null;
+    state.pendingHeraldEntitle = null;
+    state.bestBossRushTimeSec = null;
+    state.bestBossRushParries = 0;
+    state.hadesDrainAccumulatorSec = 0;
   }
 
   if (Array.isArray(save.relicUpgrades)) {

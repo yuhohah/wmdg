@@ -1,6 +1,8 @@
 /// <reference types="vite/client" />
 import { version } from '../../package.json';
 import changelog from '../../CHANGELOG.md?raw';
+import changelogEn from '../../CHANGELOG.en.md?raw';
+import { getLocale, type Locale } from '../i18n/index.js';
 
 export const GAME_VERSION = version;
 
@@ -16,7 +18,7 @@ export interface ReleaseNotes {
 }
 
 /** Read the release dates, category headings and player-facing changes. */
-export function parseChangelog(markdown: string): ReleaseNotes[] {
+export function parseChangelog(markdown: string, fallbackCategoryTitle = 'Novidades'): ReleaseNotes[] {
   const releases: ReleaseNotes[] = [];
   let release: ReleaseNotes | undefined;
   let category: ReleaseCategory | undefined;
@@ -31,7 +33,7 @@ export function parseChangelog(markdown: string): ReleaseNotes[] {
       release.categories.push(category);
     } else if (release && line.startsWith('- ')) {
       if (!category) {
-        category = { title: 'Novidades', changes: [] };
+        category = { title: fallbackCategoryTitle, changes: [] };
         release.categories.push(category);
       }
       category.changes.push(line.slice(2).replace(/\*\*(.*?)\*\*/g, '$1'));
@@ -40,4 +42,13 @@ export function parseChangelog(markdown: string): ReleaseNotes[] {
   return releases;
 }
 
-export const RELEASE_NOTES = parseChangelog(changelog);
+export const RELEASE_NOTES = parseChangelog(changelog, 'Novidades');
+
+let enReleaseNotesCache: ReleaseNotes[] | null = null;
+
+export function getReleaseNotes(locale: Locale = getLocale()): ReleaseNotes[] {
+  if (locale === 'en') {
+    return (enReleaseNotesCache ??= parseChangelog(changelogEn, "What's New"));
+  }
+  return RELEASE_NOTES;
+}

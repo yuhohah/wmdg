@@ -1,4 +1,5 @@
 import { formatNumber } from '../systems/numberFormat.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 import { GNOSE_UPGRADES } from './gnose.js';
 import { BOSS_CURSE_MAX_STACKS, GNOSE_BOSSES } from './bosses.js';
 import type { Achievement, AchievementBuff, BuffType, GameState } from '../types.js';
@@ -40,6 +41,7 @@ function createThresholdAchievement(spec: ThresholdAchievementSpec): Achievement
     buffVal = 0,
     extraBuffs,
   } = spec;
+  const targetLabelKey = `prog.ach.${id}.targetLabel` as TranslationKey;
   return {
     id,
     name,
@@ -54,11 +56,12 @@ function createThresholdAchievement(spec: ThresholdAchievementSpec): Achievement
     check: (s: GameState) => s[metric] >= target,
     getProgress: (s: GameState) => {
       const value = s[metric];
+      const localizedTarget = isKnownAchievementId(id) ? t(targetLabelKey) : targetLabel;
       return {
         current: Math.min(value, target),
         target,
         percent: Math.min(100, (value / target) * 100),
-        label: `${formatNumber(value)} / ${targetLabel}`,
+        label: `${formatNumber(value)} / ${localizedTarget}`,
       };
     },
   };
@@ -497,7 +500,7 @@ export const initialAchievements: Achievement[] = [
           current,
           target: upgrades.length,
           percent: (current / upgrades.length) * 100,
-          label: `${current} / ${upgrades.length} nós do Tier ${tier}`
+          label: t('prog.ach.gnoseTierProgress', { current, target: upgrades.length, tier })
         };
       }
     };
@@ -530,7 +533,10 @@ export const initialAchievements: Achievement[] = [
           current: defeated ? 1 : 0,
           target: 1,
           percent: defeated ? 100 : 0,
-          label: `${defeated ? 1 : 0} / 1 ${boss.name} subjugado`
+          label: t('prog.ach.guardianProgress', {
+            count: defeated ? 1 : 0,
+            boss: getBossDisplayName(boss.id, boss.name),
+          })
         };
       }
     };
@@ -601,9 +607,112 @@ export const initialAchievements: Achievement[] = [
         target: 1,
         percent: defeated ? 100 : 0,
         label: defeated
-          ? `1 / 1 ${spec.bossName} subjugado com Maldição ${BOSS_CURSE_MAX_STACKS}/${BOSS_CURSE_MAX_STACKS}`
-          : `Maldição atual: ${stacks}/${BOSS_CURSE_MAX_STACKS} · 0 / 1 vitória com ${BOSS_CURSE_MAX_STACKS}/${BOSS_CURSE_MAX_STACKS}`,
+          ? t('prog.ach.curseProgressDone', {
+              boss: getBossDisplayName(spec.bossId, spec.bossName),
+              max: BOSS_CURSE_MAX_STACKS,
+            })
+          : t('prog.ach.curseProgressPending', {
+              stacks,
+              max: BOSS_CURSE_MAX_STACKS,
+            }),
       };
     },
   })),
 ];
+
+const BOSS_DISPLAY_KEY_MAP = {
+  boss_anubis: 'prog.boss.boss_anubis',
+  boss_cronos: 'prog.boss.boss_cronos',
+  boss_odin: 'prog.boss.boss_odin',
+  boss_tiamat: 'prog.boss.boss_tiamat',
+  boss_demiurge: 'prog.boss.boss_demiurge',
+} as const;
+
+function getBossDisplayName(bossId: string, fallback: string): string {
+  if (Object.prototype.hasOwnProperty.call(BOSS_DISPLAY_KEY_MAP, bossId)) {
+    return t(BOSS_DISPLAY_KEY_MAP[bossId as keyof typeof BOSS_DISPLAY_KEY_MAP]);
+  }
+  return fallback;
+}
+
+const KNOWN_ACHIEVEMENT_IDS = new Set<string>([
+  'ach_click_1',
+  'ach_click_25',
+  'ach_click_250',
+  'ach_click_1000',
+  'ach_click_5000',
+  'ach_click_10000',
+  'ach_click_50000',
+  'ach_f_1',
+  'ach_f_10',
+  'ach_f_100',
+  'ach_f_500',
+  'ach_f_1000',
+  'ach_f_3000',
+  'ach_f_7777',
+  'ach_faith_77',
+  'ach_faith_7777',
+  'ach_faith_777777',
+  'ach_faith_7m',
+  'ach_faith_7b',
+  'ach_faith_7t',
+  'ach_faith_7e77',
+  'ach_fps_77',
+  'ach_fps_7777',
+  'ach_fps_777777',
+  'ach_fps_7m',
+  'ach_fps_7b',
+  'ach_fps_7t',
+  'ach_fps_7e77',
+  'ach_gnose_tier_1',
+  'ach_gnose_tier_2',
+  'ach_gnose_tier_3',
+  'ach_gnose_tier_4',
+  'ach_boss_anubis',
+  'ach_boss_cronos',
+  'ach_boss_odin',
+  'ach_boss_tiamat',
+  'ach_curse_cronos',
+  'ach_curse_odin',
+  'ach_curse_tiamat',
+  'ach_curse_demiurge',
+]);
+
+function isKnownAchievementId(id: string): boolean {
+  return KNOWN_ACHIEVEMENT_IDS.has(id);
+}
+
+function resolveAchievement(achOrId: Achievement | string): { id: string; item?: Achievement } {
+  if (typeof achOrId === 'string') {
+    return { id: achOrId, item: initialAchievements.find((a) => a.id === achOrId) };
+  }
+  return { id: achOrId.id, item: achOrId };
+}
+
+export function getAchievementName(achOrId: Achievement | string): string {
+  const { id, item } = resolveAchievement(achOrId);
+  if (isKnownAchievementId(id)) return t(`prog.ach.${id}.name` as TranslationKey);
+  return item?.name ?? id;
+}
+
+export function getAchievementDesc(achOrId: Achievement | string): string {
+  const { id, item } = resolveAchievement(achOrId);
+  if (isKnownAchievementId(id)) {
+    const key = `prog.ach.${id}.desc` as TranslationKey;
+    return id.startsWith('ach_curse_') ? t(key, { max: BOSS_CURSE_MAX_STACKS }) : t(key);
+  }
+  return item?.desc ?? '';
+}
+
+export function getAchievementLore(achOrId: Achievement | string): string {
+  const { id, item } = resolveAchievement(achOrId);
+  if (isKnownAchievementId(id)) return t(`prog.ach.${id}.lore` as TranslationKey);
+  return item?.lore ?? '';
+}
+
+export function getAchievementBuffText(achOrId: Achievement | string): string {
+  const { id, item } = resolveAchievement(achOrId);
+  if (isKnownAchievementId(id)) return t(`prog.ach.${id}.buffText` as TranslationKey);
+  return item?.buffText ?? t('prog.achTab.noBonus');
+}
+

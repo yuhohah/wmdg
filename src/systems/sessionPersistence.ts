@@ -5,6 +5,7 @@ import type { AudioManager } from './audio.js';
 import type { NotificationManager } from './notifications.js';
 import { recoverOfflineProgress } from './offlineRecovery.js';
 import { SaveSystem, type SaveData } from './saveSystem.js';
+import { t } from '../i18n/index.js';
 
 const COMBAT_GRACE_ABSENCE_MS = 15_000;
 const BLOCKING_RECOVERY_MODAL_MS = 10_000;
@@ -105,9 +106,14 @@ export class SessionPersistenceController {
     if (Boolean(imported) || uncreditedMs >= BLOCKING_RECOVERY_MODAL_MS) {
       dialog = document.createElement('dialog');
       dialog.className = 'cult-dialog';
-      dialog.setAttribute('aria-label', 'Atualizando o culto');
-      dialog.innerHTML =
-        '<h2 tabindex="-1">Reunindo a Fé acumulada</h2><p role="status">Seu progresso está sendo atualizado. Aguarde um instante.</p>';
+      dialog.setAttribute('aria-label', t('persistence.recovery.aria'));
+      const heading = document.createElement('h2');
+      heading.tabIndex = -1;
+      heading.textContent = t('persistence.recovery.title');
+      const desc = document.createElement('p');
+      desc.setAttribute('role', 'status');
+      desc.textContent = t('persistence.recovery.desc');
+      dialog.append(heading, desc);
       dialog.addEventListener('cancel', (event) => event.preventDefault());
       document.body.append(dialog);
       dialog.showModal();
@@ -119,7 +125,7 @@ export class SessionPersistenceController {
         const result = await recoverOfflineProgress(source, now);
         // Commit the fully calculated, validated candidate before changing the live state.
         if (!SaveSystem.save(result.save)) {
-          throw new Error('Não foi possível salvar o progresso recuperado.');
+          throw new Error(t('persistence.recovery.saveError'));
         }
         const prevCooldown = imported ? 0 : this.host.gameState.relicConvertCooldown;
         const elapsedSec = Math.min(MAX_OFFLINE_SECONDS, Math.max(0, (now - from) / 1000));
@@ -139,10 +145,10 @@ export class SessionPersistenceController {
       } catch (error) {
         console.error('Falha ao recuperar o progresso:', error);
         this.host.notifications.showCustomPopup(
-          'Não foi possível atualizar o culto',
-          'Seu progresso anterior foi preservado. Verifique o armazenamento do navegador e tente novamente.',
+          t('persistence.recovery.failTitle'),
+          t('persistence.recovery.failDesc'),
           'warning',
-          'REGISTRO SAGRADO'
+          t('notifications.badge.sacredRecord')
         );
         return false;
       }
@@ -167,28 +173,28 @@ export class SessionPersistenceController {
     if (success) {
       this.host.audio.playTone(660, 'sine', 0.1);
       this.host.notifications.showCustomPopup(
-        'Culto Salvo',
-        'Seu progresso sagrado foi gravado com sucesso.',
+        t('persistence.save.successTitle'),
+        t('persistence.save.successDesc'),
         'codex',
-        'REGISTRO SAGRADO'
+        t('notifications.badge.sacredRecord')
       );
       this.host.onSaveStatusUpdated();
     } else {
       this.host.notifications.showCustomPopup(
-        'Erro ao Salvar',
-        'Não foi possível gravar no armazenamento do navegador.',
+        t('persistence.save.errorTitle'),
+        t('persistence.save.errorDesc'),
         'warning',
-        'ALERTA'
+        t('notifications.badge.alert')
       );
     }
   }
 
   public async confirmHardReset(): Promise<void> {
     const ok = await cultDialog(
-      'Reiniciar o culto',
-      'Deseja realmente reiniciar o culto do zero? Todo o progresso sagrado, fiéis e relíquias serão perdidos permanentemente.',
-      'Reiniciar',
-      'Cancelar'
+      t('persistence.reset.title'),
+      t('persistence.reset.desc'),
+      t('persistence.reset.confirm'),
+      t('common.cancel')
     );
     if (ok) {
       this.host.setIsResetting(true);

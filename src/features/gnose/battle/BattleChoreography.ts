@@ -1,4 +1,5 @@
 import type { ActiveBossMiracle, BossRift, GnoseBoss } from '../../../types.js';
+import { t } from '../../../i18n/index.js';
 import { visibleFollowerTiers, type FollowerTier, type WalkDirection } from '../../followers/followerVisuals.js';
 import { FollowersArena } from '../../followers/FollowersArena.js';
 
@@ -144,7 +145,12 @@ export function samplePolylineAt(
 }
 
 export function bossHpLabel(phase: number, hpPercent: number, passiveVictorySec: number): string {
-  const phaseTag = phase === 3 ? 'Fase III' : phase === 2 ? 'Fase II' : 'Fase I';
+  const phaseTag =
+    phase === 3
+      ? t('gnose.battle.phase3')
+      : phase === 2
+        ? t('gnose.battle.phase2')
+        : t('gnose.battle.phase1');
   // Rounded up so a living Guardian never reads 0%
   const label = `${phaseTag} · ${Math.ceil(hpPercent)}%`;
   return Number.isFinite(passiveVictorySec) ? `${label} · ~${passiveVictorySec}s` : label;

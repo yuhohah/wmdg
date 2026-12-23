@@ -1,0 +1,981 @@
+/* ===================================================
+   PANTEÃO DO PLEROMA & ARAUTOS DO CULTO (PHASE 1)
+   Dark Hermetic Renaissance Engraving Aesthetic
+   =================================================== */
+
+/* --- 1. Gnose Tab Pantheon Bar --- */
+#card-gnose .gnose-pantheon-panel {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 12px 14px;
+  background: linear-gradient(180deg, rgba(24, 19, 13, 0.96) 0%, rgba(14, 11, 8, 0.98) 100%);
+  border: 1.5px solid #b5924c;
+  box-shadow:
+    inset 0 0 0 1px rgba(246, 220, 154, 0.16),
+    0 6px 18px rgba(0, 0, 0, 0.45);
+  color: #e6d5b2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#card-gnose .gnose-pantheon-panel.has-pending {
+  border-color: #f6dc9a;
+  box-shadow:
+    inset 0 0 0 1px rgba(246, 220, 154, 0.32),
+    0 0 22px rgba(212, 175, 55, 0.25);
+}
+
+.gnose-pantheon-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(181, 146, 76, 0.35);
+}
+
+.gnose-pantheon-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #f6dc9a;
+}
+
+.gnose-pantheon-title .ico {
+  width: 17px;
+  height: 17px;
+  color: #d4af37;
+}
+
+.gnose-pantheon-records {
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  color: #c2ae85;
+  font-variant-numeric: tabular-nums;
+}
+
+.gnose-pantheon-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.gnose-pantheon-herald-card,
+.gnose-pantheon-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.gnose-pantheon-herald-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.24) 0%, rgba(20, 16, 11, 0.95) 75%);
+  border: 1.5px solid #c9a227;
+  color: #f6dc9a;
+}
+
+.gnose-pantheon-herald-icon.is-empty {
+  border-color: rgba(181, 146, 76, 0.4);
+  color: rgba(203, 182, 140, 0.55);
+  background: rgba(20, 17, 14, 0.7);
+}
+
+.gnose-pantheon-herald-icon .ico {
+  width: 24px;
+  height: 24px;
+}
+
+.gnose-pantheon-herald-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gnose-pantheon-herald-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gnose-pantheon-herald-name {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 15px;
+  font-weight: 700;
+  color: #f6dc9a;
+  letter-spacing: 0.4px;
+}
+
+.gnose-pantheon-herald-epithet {
+  font-family: var(--font-game);
+  font-size: 12px;
+  font-style: italic;
+  color: #b7a27a;
+}
+
+.gnose-pantheon-herald-detail {
+  margin: 0;
+  font-family: var(--font-game);
+  font-size: 13px;
+  line-height: 1.35;
+  color: #d9c8a5;
+}
+
+.gnose-pantheon-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-gnose-start-rush,
+.btn-gnose-consecrate-herald {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 14px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease;
+}
+
+.btn-gnose-start-rush {
+  background: linear-gradient(180deg, #4b1811 0%, #2a0d08 100%);
+  color: #f7e6c4;
+  border: 1.5px solid #c9a227;
+  box-shadow: inset 0 0 0 1px rgba(246, 220, 154, 0.22);
+}
+
+.btn-gnose-start-rush:hover:not(:disabled) {
+  background: linear-gradient(180deg, #652017 0%, #3a120b 100%);
+  border-color: #f6dc9a;
+}
+
+.btn-gnose-consecrate-herald {
+  background: linear-gradient(180deg, #8b681f 0%, #4e370c 100%);
+  color: #fff6d6;
+  border: 1.5px solid #f6dc9a;
+  box-shadow: 0 0 16px rgba(212, 175, 55, 0.42);
+}
+
+.btn-gnose-consecrate-herald:hover:not(:disabled) {
+  background: linear-gradient(180deg, #a77e28 0%, #634610 100%);
+  border-color: #ffffff;
+}
+
+.btn-gnose-start-rush:disabled,
+.btn-gnose-consecrate-herald:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-gnose-start-rush .ico,
+.btn-gnose-consecrate-herald .ico {
+  width: 15px;
+  height: 15px;
+}
+
+/* --- 2. Herald Enthronement Modal --- */
+dialog.herald-modal-dialog {
+  width: min(880px, calc(100vw - 24px));
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  border: 2px solid #c9a227;
+  background: linear-gradient(180deg, #17120d 0%, #0f0c09 100%);
+  color: #e6d5b2;
+  box-shadow:
+    0 0 0 4px #0c0907,
+    inset 0 0 0 1px rgba(246, 220, 154, 0.22),
+    0 24px 60px rgba(0, 0, 0, 0.88);
+  overflow: hidden;
+}
+
+dialog.herald-modal-dialog::backdrop {
+  background: rgba(5, 4, 3, 0.82);
+  backdrop-filter: blur(3px);
+}
+
+.herald-modal-shell {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.herald-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid rgba(201, 162, 39, 0.35);
+  background: radial-gradient(ellipse at top, rgba(212, 175, 55, 0.14) 0%, transparent 75%);
+}
+
+.herald-modal-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.herald-modal-eyebrow {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: #d4af37;
+}
+
+.herald-modal-title {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 21px;
+  letter-spacing: 0.9px;
+  color: #f6dc9a;
+}
+
+.herald-modal-title .ico {
+  width: 22px;
+  height: 22px;
+  color: #d4af37;
+}
+
+.herald-close-btn {
+  flex: 0 0 auto;
+}
+
+.herald-run-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 10px 20px;
+  background: rgba(20, 16, 11, 0.85);
+  border-bottom: 1px solid rgba(181, 146, 76, 0.22);
+  font-family: var(--font-game);
+  font-size: 13px;
+  color: #d8c6a2;
+}
+
+.herald-run-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.herald-run-stat .ico {
+  width: 15px;
+  height: 15px;
+  color: #d4af37;
+}
+
+.herald-current-stat {
+  color: #f6dc9a;
+  font-weight: 600;
+}
+
+.herald-warning-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 20px 0;
+  padding: 8px 12px;
+  background: rgba(125, 41, 27, 0.2);
+  border: 1px solid rgba(204, 102, 82, 0.45);
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  color: #ecd0c7;
+  line-height: 1.4;
+}
+
+.herald-warning-box .ico {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: #e88a7d;
+  margin-top: 1px;
+}
+
+.herald-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px 20px 0;
+}
+
+.herald-select-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 9px;
+  text-align: center;
+  background: rgba(25, 20, 14, 0.92);
+  border: 1.5px solid rgba(181, 146, 76, 0.42);
+  color: #e6d5b2;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.herald-select-card:hover {
+  border-color: #d4af37;
+  background: rgba(38, 30, 20, 0.95);
+}
+
+.herald-select-card.is-selected {
+  border-color: #f6dc9a;
+  background: linear-gradient(180deg, rgba(72, 53, 21, 0.72) 0%, rgba(28, 21, 12, 0.96) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(246, 220, 154, 0.35),
+    0 0 18px rgba(212, 175, 55, 0.28);
+}
+
+.herald-select-card:focus-visible {
+  outline: 2px solid #f6dc9a;
+  outline-offset: 2px;
+}
+
+.herald-select-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(201, 162, 39, 0.55);
+  background: rgba(14, 11, 8, 0.92);
+  color: #f6dc9a;
+}
+
+.herald-select-icon .ico {
+  width: 22px;
+  height: 22px;
+}
+
+.herald-select-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.herald-select-name {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f6dc9a;
+  line-height: 1.2;
+}
+
+.herald-select-epithet {
+  font-family: var(--font-game);
+  font-size: 11.5px;
+  font-style: italic;
+  color: #bba57a;
+  line-height: 1.25;
+}
+
+.herald-enthroned-pill {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  padding: 1px 5px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  background: #4e370c;
+  color: #fff3c4;
+  border: 1px solid #d4af37;
+}
+
+.herald-config-panel {
+  margin: 14px 20px;
+  padding: 14px 16px;
+  background: rgba(18, 14, 10, 0.94);
+  border: 1px solid rgba(201, 162, 39, 0.42);
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 200, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.herald-config-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.herald-config-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  background: radial-gradient(circle, rgba(212, 175, 55, 0.22) 0%, rgba(16, 13, 9, 0.95) 75%);
+  border: 1px solid #c9a227;
+  color: #f6dc9a;
+}
+
+.herald-config-icon .ico {
+  width: 22px;
+  height: 22px;
+}
+
+.herald-config-name {
+  margin: 0 0 3px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 16px;
+  color: #f6dc9a;
+  letter-spacing: 0.4px;
+}
+
+.herald-config-summary {
+  margin: 0;
+  font-family: var(--font-game);
+  font-size: 13.5px;
+  color: #d9c8a5;
+  line-height: 1.4;
+}
+
+.herald-stance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.herald-stance-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  text-align: left;
+  background: rgba(28, 22, 15, 0.9);
+  border: 1.5px solid rgba(181, 146, 76, 0.4);
+  color: #e6d5b2;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.herald-stance-card:hover {
+  border-color: #d4af37;
+}
+
+.herald-stance-card.is-selected {
+  border-color: #f6dc9a;
+  background: rgba(78, 56, 20, 0.48);
+  box-shadow: inset 0 0 0 1px rgba(246, 220, 154, 0.28);
+}
+
+.herald-stance-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f6dc9a;
+}
+
+.herald-stance-title .ico {
+  width: 15px;
+  height: 15px;
+  color: #d4af37;
+}
+
+.herald-stance-desc {
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  color: #cbb68c;
+  line-height: 1.38;
+}
+
+.herald-formula-box {
+  padding: 10px 13px;
+  background: rgba(14, 11, 8, 0.85);
+  border: 1px solid rgba(181, 146, 76, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.herald-formula-box p {
+  margin: 0;
+  font-family: var(--font-game);
+  font-size: 13px;
+  color: #d9c8a5;
+  line-height: 1.45;
+}
+
+.herald-chaos-box {
+  border-color: rgba(169, 155, 224, 0.45);
+  background: rgba(24, 19, 34, 0.55);
+}
+
+.herald-odin-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  background: rgba(212, 175, 55, 0.12);
+  border-left: 3px solid #d4af37;
+  color: #f6dc9a !important;
+  font-weight: 600;
+}
+
+.herald-odin-preview .ico {
+  width: 16px;
+  height: 16px;
+  color: #d4af37;
+  flex: 0 0 auto;
+}
+
+.herald-demiurge-selectors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.herald-currency-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  background: rgba(14, 11, 8, 0.8);
+  border: 1px solid rgba(181, 146, 76, 0.28);
+}
+
+.herald-currency-group.is-drained {
+  border-color: rgba(204, 102, 82, 0.45);
+}
+
+.herald-currency-group.is-buffed {
+  border-color: rgba(212, 175, 55, 0.5);
+}
+
+.herald-currency-group-label {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: #f6dc9a;
+}
+
+.herald-currency-group.is-drained .herald-currency-group-label {
+  color: #e88a7d;
+}
+
+.herald-currency-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.herald-currency-pill {
+  padding: 6px 10px;
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  font-weight: 600;
+  background: rgba(26, 21, 15, 0.92);
+  border: 1px solid rgba(181, 146, 76, 0.42);
+  color: #d9c8a5;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
+}
+
+.herald-currency-pill:hover {
+  border-color: #d4af37;
+}
+
+.herald-currency-pill.is-opposite {
+  opacity: 0.58;
+}
+
+.herald-currency-group.is-drained .herald-currency-pill.is-selected {
+  background: rgba(125, 41, 27, 0.62);
+  border-color: #e88a7d;
+  color: #ffe3de;
+  opacity: 1;
+}
+
+.herald-currency-group.is-buffed .herald-currency-pill.is-selected {
+  background: rgba(112, 83, 24, 0.68);
+  border-color: #f6dc9a;
+  color: #fff6d6;
+  opacity: 1;
+}
+
+.herald-currency-note {
+  font-family: var(--font-game);
+  font-size: 12px;
+  color: #b7a27a;
+}
+
+.herald-error-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  color: #f28b7d;
+  font-weight: 600;
+}
+
+/* Chaos Reveal State */
+.herald-chaos-reveal-shell .herald-modal-header {
+  justify-content: center;
+  text-align: center;
+}
+
+.herald-chaos-reveal-shell .herald-modal-heading {
+  align-items: center;
+}
+
+.herald-chaos-reveal-shell.is-double-roll {
+  background: radial-gradient(circle at top, rgba(246, 220, 154, 0.2) 0%, rgba(16, 12, 8, 0.98) 65%);
+}
+
+.herald-chaos-reveal-shell.is-double-roll .herald-modal-eyebrow {
+  color: #fff3c4;
+  text-shadow: 0 0 12px rgba(212, 175, 55, 0.8);
+}
+
+.herald-chaos-rolls-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px 20px;
+}
+
+.herald-chaos-roll-card {
+  min-width: 200px;
+  padding: 16px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: rgba(22, 17, 29, 0.92);
+  border: 1.5px solid #a99be0;
+  box-shadow: 0 0 20px rgba(169, 155, 224, 0.25);
+}
+
+.herald-chaos-roll-card.is-double {
+  background: linear-gradient(180deg, rgba(72, 52, 16, 0.9) 0%, rgba(28, 20, 9, 0.96) 100%);
+  border-color: #f6dc9a;
+  box-shadow: 0 0 28px rgba(212, 175, 55, 0.45);
+}
+
+.herald-chaos-roll-currency {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 13px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #d9c8a5;
+}
+
+.herald-chaos-roll-mult {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 28px;
+  color: #fff6d6;
+  text-shadow: 0 0 12px rgba(212, 175, 55, 0.5);
+}
+
+.herald-chaos-reveal-footer {
+  justify-content: center;
+}
+
+.herald-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid rgba(201, 162, 39, 0.35);
+  background: rgba(12, 10, 7, 0.95);
+}
+
+.herald-footer-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.herald-btn-primary,
+.herald-btn-secondary,
+.herald-btn-subtle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 16px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.herald-btn-primary .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.herald-btn-primary {
+  background: linear-gradient(180deg, #8b681f 0%, #4e370c 100%);
+  color: #fff6d6;
+  border: 1.5px solid #f6dc9a;
+  box-shadow: 0 0 14px rgba(212, 175, 55, 0.32);
+}
+
+.herald-btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #a77e28 0%, #634610 100%);
+}
+
+.herald-btn-primary.is-chaos {
+  background: linear-gradient(180deg, #5c468c 0%, #2f234b 100%);
+  border-color: #cfc5f5;
+  box-shadow: 0 0 16px rgba(169, 155, 224, 0.35);
+}
+
+.herald-btn-primary.is-chaos:hover:not(:disabled) {
+  background: linear-gradient(180deg, #7057a8 0%, #3d2e62 100%);
+}
+
+.herald-btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.herald-btn-secondary {
+  background: rgba(28, 22, 15, 0.92);
+  color: #e6d5b2;
+  border: 1px solid #8a7140;
+}
+
+.herald-btn-secondary:hover {
+  border-color: #f6dc9a;
+  color: #fff6d6;
+}
+
+.herald-btn-subtle {
+  background: rgba(68, 20, 14, 0.55);
+  color: #f2c3ba;
+  border: 1px solid rgba(204, 102, 82, 0.55);
+}
+
+.herald-btn-subtle:hover {
+  background: rgba(98, 28, 20, 0.78);
+  border-color: #e88a7d;
+}
+
+/* --- 3. HUD Herald Pill & Resource Pill States --- */
+.hud-herald-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  margin-left: 6px;
+  background: linear-gradient(180deg, rgba(46, 34, 15, 0.92) 0%, rgba(20, 15, 9, 0.96) 100%);
+  border: 1px solid #c9a227;
+  box-shadow: inset 0 0 0 1px rgba(246, 220, 154, 0.16);
+  color: #f6dc9a;
+  font-family: var(--font-game);
+  line-height: 1.15;
+  max-width: 230px;
+}
+
+.hud-herald-pill[hidden] {
+  display: none;
+}
+
+.hud-herald-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #d4af37;
+  flex: 0 0 auto;
+}
+
+.hud-herald-icon .ico {
+  width: 15px;
+  height: 15px;
+}
+
+.hud-herald-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.hud-herald-name {
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  color: #f6dc9a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud-herald-meta {
+  font-size: 10.5px;
+  color: #cbb68c;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resource-item.is-herald-drained {
+  opacity: 0.55;
+  filter: saturate(0.35);
+}
+
+.resource-item.is-herald-drained .res-num,
+.resource-item.is-herald-drained .res-rate {
+  color: #d97a6c !important;
+  text-decoration: line-through;
+}
+
+.resource-item.is-herald-exalted {
+  text-shadow: 0 0 10px rgba(212, 175, 55, 0.45);
+}
+
+.resource-item.is-herald-exalted .res-name {
+  color: #f6dc9a !important;
+}
+
+/* --- 4. Followers Tab Hades Tribute Badge & Demiurge Drain --- */
+.followers-hades-tribute {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  margin: 0 0 8px;
+  background: rgba(82, 24, 18, 0.28);
+  border: 1px solid rgba(204, 102, 82, 0.58);
+  color: #f0c9b8;
+  font-family: var(--font-game);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.followers-hades-tribute[hidden] {
+  display: none;
+}
+
+.followers-hades-tribute-icon {
+  display: inline-flex;
+  color: #e88a7d;
+  flex: 0 0 auto;
+}
+
+.followers-hades-tribute-icon .ico {
+  width: 15px;
+  height: 15px;
+}
+
+button.is-herald-drained {
+  border-color: rgba(204, 102, 82, 0.55) !important;
+  opacity: 0.62;
+}
+
+/* --- 5. Campaign Ending Boss Rush & Herald Records --- */
+.ending-rush-records {
+  margin: 12px 0 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(201, 162, 39, 0.3);
+}
+
+.ending-rush-heading {
+  margin: 0 0 6px;
+  font-family: var(--font-heading, var(--font-game));
+  font-size: 12px;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+  color: #d4af37;
+}
+
+.ending-rush-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ending-rush-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+
+.ending-rush-list li strong {
+  color: #f6dc9a;
+}
+
+/* --- 6. Responsive Adjustments --- */
+@media (max-width: 780px) {
+  .herald-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .herald-stance-grid,
+  .herald-demiurge-selectors {
+    grid-template-columns: 1fr;
+  }
+
+  .herald-modal-header,
+  .herald-run-summary,
+  .herald-cards-grid,
+  .herald-modal-footer {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .herald-warning-box,
+  .herald-config-panel {
+    margin-left: 14px;
+    margin-right: 14px;
+  }
+
+  .hud-herald-pill {
+    margin-left: 0;
+    max-width: 170px;
+  }
+}
+
+@media (max-width: 480px) {
+  .herald-cards-grid {
+    grid-template-columns: 1fr;
+  }
+}

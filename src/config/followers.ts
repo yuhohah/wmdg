@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import type { BuyableItem } from '../types.js';
 
 export const initialFollowers: BuyableItem[] = [
@@ -15,3 +16,24 @@ export const initialFollowers: BuyableItem[] = [
     effectType: 'fps'
   }
 ];
+
+export function getFollowerName(id: string): string {
+  if (id === 'f_devotee') return t('core.followers.f_devotee.name');
+  return initialFollowers.find((item) => item.id === id)?.name ?? id;
+}
+
+export function getFollowerDesc(id: string): string {
+  if (id === 'f_devotee') return t('core.followers.f_devotee.desc');
+  return initialFollowers.find((item) => item.id === id)?.desc ?? '';
+}
+
+export function getFollowerLore(id: string): string {
+  if (id === 'f_devotee') return t('core.followers.f_devotee.lore');
+  return initialFollowers.find((item) => item.id === id)?.lore ?? '';
+}
+
+export function getFollowerBenefitText(id: string): string {
+  if (id === 'f_devotee') return t('core.followers.f_devotee.benefit');
+  return initialFollowers.find((item) => item.id === id)?.benefitText ?? '';
+}
+

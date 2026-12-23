@@ -1,6 +1,6 @@
 # Roadmap & Decisões Consolidadas — Modo Infinito Pós-Demiurgo
 
-> **Status:** Planejamento registrado (aguardando ordem de execução — **não iniciado**).
+> **Status:** **Fase 1 implementada** (Provação do Pleroma + 5 Arautos do Culto em `src/config/heralds.ts`, `src/systems/bossCombat.ts`, `src/core/GameState.ts` e `src/features/gnose/HeraldModal.ts`). Fases 2–4 aguardam consolidação prática.
 > **Escopo:** Evolução do `freeplay` após a derrota do Demiurgo (`src/features/ending/CampaignEnding.ts`).
 
 ---
@@ -20,26 +20,26 @@
 
 ---
 
-## Fase 1 — Provação do Pleroma (Boss Rush) & Os 5 Arautos do Culto
+## Fase 1 — Provação do Pleroma (Boss Rush) & Os 5 Arautos do Culto *(Implementada)*
 
 ### 1.1 Estrutura da Boss Rush
 - **Acesso:** Disponível após concluir a campanha (`isCampaignComplete()` em `src/core/GameState.ts`).
 - **Sequência contínua:** `Anúbis` → `Hades` → `Odin` → `Caos Primordial` → `Demiurgo` (`COMBAT_BOSSES` em `src/config/bosses.ts`), sem retornar ao tabuleiro entre duelos.
-- **Sobrevivência:** Integridade da Esfera persistente entre as 5 lutas, com restauração parcial na transição entre Guardiões para compensar o dano obrigatório das ondas de fase II (`15`) e III (`30`) ao longo da maratona, preservando os Milagres de combate como fonte principal de cura.
+- **Sobrevivência:** Integridade da Esfera persistente entre as 5 lutas, restaurando `+25` de Integridade (limitada a `100`) a cada vitória intermediária (`1..4`). Derrotas ou recuos na Provação do Pleroma **não** aplicam acúmulos de Maldição dos Guardiões nem removem o Arauto atual.
 - **Registros ao vencer:**
-  - `bestBossRushTimeSec`: menor tempo total da sequência para o Leaderboard local.
-  - `bossRushParries`: total de aparos bem-sucedidos na execução vitoriosa (usado pelo Arauto de Odin).
-  - Abertura do **Altar de Entronização**, permitindo manter o Arauto atual ou consagrar/reconfigurar **1 dos 5 Arautos**.
+  - `bestBossRushTimeSec`: menor tempo total da sequência para o Placar Final e Câmara da Gnose.
+  - `bestBossRushParries`: maior total de aparos bem-sucedidos numa execução vitoriosa.
+  - `pendingHeraldEntitle`: concessão única (`{ parries, durationSec }`) consumida no **Altar de Entronização** (`HeraldModal.ts`) para consagrar ou reconfigurar **1 dos 5 Arautos**.
 
-### 1.2 Especificação dos 5 Arautos
+### 1.2 Especificação Implementada dos 5 Arautos (`src/config/heralds.ts`)
 
-| Arauto | Regra Central | Detalhes de Implementação Futura |
+| Arauto | Regra Central | Valores e Fórmulas Implementadas |
 | --- | --- | --- |
-| **1. Anúbis** · *Balança de Maat* | **Opção B (Voto Selado):** escolha fixa ao fim da Boss Rush entre **Ativo** ou **Passivo**. | • **Voto Ativo:** penaliza/suprime a produção passiva e hiper-multiplica `Fé/Clique`.<br>• **Voto Passivo:** bloqueia cliques manuais na Esfera e hiper-multiplica a produção passiva (tratando separadamente `sphereAutoAccumulatorSec` para não invalidar nem sabotar o voto).<br>• Inverter o prato exige nova vitória na Boss Rush. |
-| **2. Odin** · *Presságio dos Corvos* | Escala com **Aparos da Boss Rush** × **Contador de Milagres**. | • Usa os aparos contabilizados na vitória da Boss Rush (`bossRushParries`).<br>• Cria o contador `miraclesCollected` incrementado em `FollowersArena.acceptMiracle` (manual, atalho `M` e auto-coleta) e em `clickBossMiracle`.<br>• Ambos multiplicam a produção de recursos do culto. |
-| **3. Hades** · *Tributo do Tártaro* | Consome Fiéis continuamente **sem reduzir o preço** de novos Fiéis. | • Desacopla `followers[0].count` (fiéis vivos produzindo) de `sacrificedFollowersThisRun` (fiéis consumidos no ciclo).<br>• O cálculo de custo em `calculateItemCost` e `calculateMaxAffordableFollowers` passa a usar `count + sacrificedFollowersThisRun`, mantendo o preço atual sempre subindo/preservado.<br>• Cada fiel consumido alimenta o multiplicador de Hades no ciclo; `sacrificedFollowersThisRun` reinicia na Ascensão Gnóstica. |
-| **4. Caos Primordial** · *Roleta do Abismo* | Buff aleatório de **range alto** enviesado para baixo; **1 moeda (99%)** ou **2 moedas (1%)**. | • Na entronização, sorteia `1` moeda (`99%`) ou `2` moedas distintas (`1%`).<br>• Para cada moeda contemplada, sorteia o multiplicador usando distribuição enviesada $u^k$ ($k > 1$, $u \in [0,1)$) sobre um intervalo amplo `[minMult, maxMult]`, tornando rolls baixos frequentes e rolls próximos do teto muito raros.<br>• Rerolar exige vencer novamente a Boss Rush. |
-| **5. Demiurgo** · *Usurpação Focalizada* | **1 recurso drenado** → **1 recurso buffado**. | • Na entronização, o jogador define `drainedResource` (suprimido/drenado a zero, estendendo `demiurgeProductionMultiplier`) e um `buffedResource` distinto (que recebe o hiper-multiplicador concentrado).<br>• Alterar o par de recursos exige vencer novamente a Boss Rush. |
+| **1. Anúbis** · *Balança de Maat* | **Opção B (Voto Selado):** escolha fixa ao entronizar entre **Ativo** ou **Passivo**. | • **Voto Ativo:** `250×` `Fé/Clique`, `+25%` chance crítica na Esfera, pausa o autoclicker orbital (`sphereAutoAccumulatorSec`) e aplica `0,10×` (`-90%`) sobre `Fé/s` passiva.<br>• **Voto Passivo:** bloqueia cliques manuais na Esfera (`addClick` manual retorna `0`, mantendo o autoclicker orbital normal) e aplica `35×` sobre `Fé/s`, `Fervor/s` e `Fragmentos` (`Fragmentos/s` e Transmutação). |
+| **2. Odin** · *Presságio dos Corvos* | Escala com **Aparos Selados da Boss Rush** × **Ressonância de Milagres**. | • Crava `lockedParries` da execução vitoriosa que entronizou Odin.<br>• Incrementa `miraclesCollectedThisRun` e `totalMiraclesCollected` em milagres do Pátio e de combate.<br>• Multiplicador sobre `Fé/s`, `Fé/Clique`, `Fervor/s` e `Fragmentos`: `(1 + 0,35 × lockedParries) × (1 + 0,5 × √miraclesThisRun + 0,1 × ln(1 + totalMiracles))`. |
+| **3. Hades** · *Tributo do Tártaro* | Consome Fiéis continuamente **sem reduzir o preço** de novos Fiéis. | • A cada `1s` fora de combate, drena `max(1, floor(0,02 × vivos))` Fiéis acima do piso mínimo de `1` Fiel vivo, somando a `sacrificedFollowersThisRun` (reiniciado na Ascensão Gnóstica).<br>• `calculateItemCost` e `calculateMaxAffordableFollowers` (incluindo chave de memoização) usam `N_custo = count + sacrificedFollowersThisRun`.<br>• Multiplicador sobre `Fé/s`, `Fervor/s` e `Fragmentos`: `(1 + 0,12 × sacrificedFollowersThisRun)^0,85`. |
+| **4. Caos Primordial** · *Roleta do Abismo* | Buff aleatório `[1,5× .. 500×]` enviesado para baixo; **1 moeda (99%)** ou **2 moedas (1%)**. | • Na entronização, sorteia `1` moeda (`99%`) ou `2` moedas distintas (`1%`) entre `Fé`, `Fiéis`, `Fervor`, `Fragmentos` e `Gnose`.<br>• Fórmula por moeda: `round2(1,5 + 498,5 × u^4,5)` com `u ∈ [0, 1)`.<br>• Em `Fiéis`, multiplica a produção da congregação por `M` e divide o custo em Fé de recrutamento por `M`. |
+| **5. Demiurgo** · *Usurpação Focalizada* | **1 moeda drenada (`0×`)** → **1 moeda distinta exaltada**. | • Moeda drenada fica suprimida a `0×` (se `Fiéis`, bloqueia recrutamento e zera produção dos Fiéis; se `Gnose`, `getGnoseToGet()` retorna `0`).<br>• Moeda exaltada recebe `120×` (`Fé`, `Fiéis`, `Fervor` ou `Fragmentos`) ou `4,5×` (`Gnose`). |
 
 ---
 

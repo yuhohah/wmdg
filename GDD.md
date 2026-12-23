@@ -179,7 +179,19 @@ Com proteção insuficiente, qualquer erro é fatal, sem essas reduções. O dan
 
 HP do boss em zero concede vitória e recompensa permanente. Integridade da Esfera em zero encerra em derrota; a partir de Hades (inclusive em revanches), cada derrota aplica +1 acúmulo de **Maldição dos Guardiões** (até `5/5`), que reduz o dano causado ao Guardião, aumenta o dano por erro até o estilhaçamento instantâneo em `5/5` e acelera os ataques. A maldição é purificada ao derrotar o Guardião anterior ou o próprio Guardião que a aplicou; Anúbis não aplica acúmulos e recuar não aplica maldição. A interface mostra um breve clímax visual. Na vitória, a Encarnação conduz os Fiéis de volta ao Pátio antes de retornar ao altar; na derrota, um aviso indica a prontidão e recomenda acumular Gnose total para aumentar a proteção.
 
-**Relembrar Duelo** repete Guardiões já subjugados e registra o melhor tempo de subjugação na vitória, sem duplicar recompensas permanentes; derrotas a partir de Hades continuam acumulando **Maldição dos Guardiões** (até `5/5`), permitindo purificar a maldição e desbloquear conquistas ligadas à purificação e à maldição máxima. A conclusão de campanha usada pelo benchmark exige os 18 nós, o Avatar Solar e vitórias sobre Caos Primordial e o Demiurgo. Não há sistema de New Game+ implementado.
+**Relembrar Duelo** repete Guardiões já subjugados e registra o melhor tempo de subjugação na vitória, sem duplicar recompensas permanentes; derrotas a partir de Hades continuam acumulando **Maldição dos Guardiões** (até `5/5`), permitindo purificar a maldição e desbloquear conquistas ligadas à purificação e à maldição máxima. A conclusão de campanha usada pelo benchmark exige os 18 nós, o Avatar Solar e vitórias sobre Caos Primordial e o Demiurgo.
+
+### Modo Infinito pós-Demiurgo: Provação do Pleroma e Arautos do Culto
+
+Concluída a campanha (`isCampaignComplete()`), a Câmara da Gnose abre o **Trono dos Arautos** e a **Provação do Pleroma** — uma sequência contínua contra os cinco chefes (`Anúbis`, `Hades`, `Odin`, `Caos Primordial` e `Demiurgo`) sem retornar ao tabuleiro entre as lutas. A Integridade da Esfera persiste entre os estágios, recuperando `+25` pontos (até `100`) a cada vitória intermediária; derrotas ou recuos na Provação não aplicam acúmulos de Maldição dos Guardiões nem desfazem o Arauto atual.
+
+Vencer os cinco estágios registra o menor tempo total e o recorde de aparos da maratona, além de conceder uma única consagração no **Altar de Entronização**. Apenas **um Arauto** ocupa o trono por vez (preservado entre Ascensões Gnósticas), e qualquer troca de Arauto, postura, par de moedas ou novo sorteio exige vencer a Provação do Pleroma novamente:
+
+- **Anúbis (Voto da Balança):** postura selada entre **Ativo** (`250×` Fé/Clique, `+25%` chance crítica, autoclick orbital pausado e `0,10×` Fé/s passiva) ou **Passivo** (cliques manuais na Esfera selados, autoclick orbital mantido e `35×` Fé/s, Fervor/s e Fragmentos).
+- **Hades (Tributo do Tártaro):** sacrifica `2%/s` dos Fiéis vivos acima de `1` fora de combate sem reduzir o custo em Fé de novos recrutamentos (`N + Sacrificados`), multiplicando Fé/s, Fervor/s e Fragmentos conforme os Fiéis consumidos no ciclo atual.
+- **Odin (Olho dos Presságios):** trava os aparos obtidos na Provação vitoriosa e multiplica Fé/s, Fé/Clique, Fervor/s e Fragmentos em sinergia com os Milagres coletados no ciclo e no histórico total.
+- **Caos Primordial (Roda do Acaso):** sorteia na entronização um multiplicador de `1,5×` a `500×` (fortemente concentrado em valores baixos, com cauda rara até o topo) sobre `1` moeda aleatória (`99%`) ou `2` moedas distintas (`1%`) entre Fé, Fiéis, Fervor, Fragmentos e Gnose.
+- **Demiurgo (Usurpação da Matéria):** drena `1` moeda escolhida para `0×` (bloqueando recrutamento se for Fiéis, ou zerando Gnose de Ascensão se for Gnose) e exalta `1` moeda distinta em `120×` (`4,5×` no caso de Gnose).
 
 ## Conquistas, salvamento e ausência
 

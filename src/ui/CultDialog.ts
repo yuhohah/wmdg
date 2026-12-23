@@ -1,5 +1,7 @@
+import { t } from '../i18n/index.js';
+
 /** Native dialog supplies focus trapping and Escape handling; game materials supply its appearance. */
-export function cultDialog(title: string, message: string | (() => string), confirmLabel = 'Entendido', cancelLabel?: string): Promise<boolean> {
+export function cultDialog(title: string, message: string | (() => string), confirmLabel = t('dialog.understood'), cancelLabel?: string): Promise<boolean> {
   return new Promise(resolve => {
     const dialog = document.createElement('dialog');
     dialog.className = 'cult-dialog';

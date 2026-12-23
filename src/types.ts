@@ -215,6 +215,34 @@ export interface ActiveBossBattle {
   lastMissDamage?: number;
   /** Whether the most recent expired rift wave included a special Guardian attack */
   lastMissWasSpecial?: boolean;
+  /** True when fighting the continuous 5-Boss Pantheon Rush */
+  isBossRush?: boolean;
+  /** 0-based index in COMBAT_BOSSES during Boss Rush (0 = Anubis .. 4 = Demiurge) */
+  rushIndex?: number;
+  /** Accumulated combat seconds across previous Boss Rush stages */
+  rushTotalElapsedSec?: number;
+  /** Accumulated successful parries across the entire Boss Rush attempt */
+  rushTotalParries?: number;
+}
+
+export type HeraldId = 'anubis' | 'hades' | 'odin' | 'chaos' | 'demiurge';
+export type HeraldCurrency = 'faith' | 'followers' | 'fervor' | 'relics' | 'gnose';
+
+export interface ChaosHeraldRoll {
+  currency: HeraldCurrency;
+  mult: number;
+}
+
+export type ActiveHeraldState =
+  | { id: 'anubis'; stance: 'active' | 'passive' }
+  | { id: 'hades' }
+  | { id: 'odin'; lockedParries: number }
+  | { id: 'chaos'; rolls: ChaosHeraldRoll[] }
+  | { id: 'demiurge'; drained: HeraldCurrency; buffed: HeraldCurrency };
+
+export interface PendingHeraldEntitle {
+  parries: number;
+  durationSec: number;
 }
 
 export interface BossCombatBreakdown {
@@ -281,4 +309,9 @@ export interface GnoseSaveData {
   /** Legacy income budgets are accepted on import but no longer used. */
   autoFollowersBudget?: number;
   autoFervorBudget?: number;
+  activeHerald?: ActiveHeraldState | null;
+  pendingHeraldEntitle?: PendingHeraldEntitle | null;
+  bestBossRushTimeSec?: number | null;
+  bestBossRushParries?: number;
+  hadesDrainAccumulatorSec?: number;
 }

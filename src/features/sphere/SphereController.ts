@@ -3,6 +3,7 @@ import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { formatNumber } from '../../systems/calculations.js';
 import { events, GameEvents } from '../../core/EventBus.js';
+import { t } from '../../i18n/index.js';
 import { effectEasing } from '../../ui/visualTiming.js';
 import { AutoclickSatelliteVisual } from './AutoclickSatellite.js';
 import { SphereVisual } from './SphereVisual.js';
@@ -29,6 +30,7 @@ export class SphereController {
   private shockIndex: number = 0;
   private floatingPool: HTMLDivElement[] = [];
   private reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  private lastSealedFeedbackMs = 0;
 
   constructor(options: SphereControllerOptions) {
     this.gameState = options.gameState;
@@ -121,9 +123,10 @@ export class SphereController {
     if (canShowDom && impactPos) {
       this.sphereAnimation?.reactToClick();
       this.playClickAnimation(autoClick.isCrit);
+      const amount = formatNumber(autoClick.fpc);
       const label = autoClick.isCrit
-        ? `✦ CRÍTICO! +${formatNumber(autoClick.fpc)} FÉ`
-        : `+${formatNumber(autoClick.fpc)} FÉ`;
+        ? t('core.sphere.floatingCrit', { amount })
+        : t('core.sphere.floatingFaith', { amount });
       this.spawnFloatingText(impactPos.clientX, impactPos.clientY, label, true);
     }
   };
@@ -144,6 +147,23 @@ export class SphereController {
   public onSphereClicked(e?: MouseEvent): void {
     if (this.gameState.activeBossBattle) return;
     this.audio.init();
+    if (this.gameState.isManualClickBlockedByHerald()) {
+      const now = performance.now();
+      if (now - this.lastSealedFeedbackMs >= 420) {
+        this.lastSealedFeedbackMs = now;
+        this.audio.playTone(190, 'sine', 0.08);
+        const sphereRect = this.divineSphereBtn?.getBoundingClientRect();
+        let x = sphereRect ? sphereRect.left + sphereRect.width / 2 : window.innerWidth / 2;
+        let y = sphereRect ? sphereRect.top + 8 : window.innerHeight / 2;
+        if (e && e.clientX && e.clientY) {
+          x = e.clientX;
+          y = e.clientY;
+        }
+        this.spawnFloatingText(x, y, t('gnose.herald.anubis.clickSealed'), true);
+      }
+      return;
+    }
+
     this.triggerHaptic(8);
     const { fpc, isCrit } = this.gameState.addClick();
 
@@ -165,7 +185,10 @@ export class SphereController {
       x = e.clientX;
       y = e.clientY;
     }
-    const label = isCrit ? `✦ CRÍTICO! +${formatNumber(fpc)} FÉ` : `+${formatNumber(fpc)} FÉ`;
+    const amount = formatNumber(fpc);
+    const label = isCrit
+      ? t('core.sphere.floatingCrit', { amount })
+      : t('core.sphere.floatingFaith', { amount });
     this.spawnFloatingText(x, y, label);
     this.playClickAnimation(isCrit);
   }
@@ -184,9 +207,14 @@ export class SphereController {
 
     this.gameState.faithPoints += finalReward;
     this.gameState.totalFaithAccumulated += finalReward;
+    this.gameState.recordMiracleCollected();
     this.triggerHaptic([20, 30, 20]);
 
-    this.spawnFloatingText(clientX, clientY, `MILAGRE! +${formatNumber(finalReward)} FÉ`);
+    this.spawnFloatingText(
+      clientX,
+      clientY,
+      t('core.sphere.floatingMiracle', { amount: formatNumber(finalReward) })
+    );
 
     events.emit(GameEvents.MIRACLE_GRANTED, finalReward);
     events.emit(GameEvents.STATE_CHANGED);

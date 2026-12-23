@@ -3,8 +3,14 @@ import { AudioManager } from '../systems/audio.js';
 import { formatNumber } from '../systems/calculations.js';
 import { icon } from './icons.js';
 import { hudBottom } from './dom.js';
-import { CARD_TUTORIALS, cardTutorialKey, type CardTutorial } from '../config/cardTutorials.js';
+import {
+  CARD_TUTORIALS,
+  cardTutorialKey,
+  getCardTutorialCopy,
+  type CardTutorial,
+} from '../config/cardTutorials.js';
 import { events, GameEvents } from '../core/EventBus.js';
+import { t } from '../i18n/index.js';
 import type { BoardCamera } from './BoardManager.js';
 
 const BOARD_ARRANGE_KEY = 'board-arrange';
@@ -190,6 +196,12 @@ export class OnboardingGuide {
     this.update();
   }
 
+  public refreshLocale(): void {
+    this.lastLayoutSig = '';
+    this.balloonContentDirty = true;
+    this.update();
+  }
+
   public dismiss(): void {
     if (this.cardTutorial) {
       this.gameState.seenCardTutorials.add(cardTutorialKey(this.cardTutorial));
@@ -312,34 +324,50 @@ export class OnboardingGuide {
   }
 
   private renderStepContent(faith: number, targetFaith: number): void {
-    this.setTextIfChanged(this.skipBtn, 'Pular');
+    this.setTextIfChanged(this.skipBtn, t('tour.skip'));
     const tracker = this.trackerEl ?? (this.trackerEl = document.getElementById('spotlight-balloon-tracker'));
     this.setStyleIfChanged(tracker, 'display', '');
     const percent = Math.min(100, Math.floor((faith / targetFaith) * 100));
     if (this.currentStep === 'sphere') {
 
       this.setIconIfChanged('orb');
-      this.setTextIfChanged(this.badgeEl, 'ETAPA 1/2 • O DESPERTAR');
-      this.setTextIfChanged(this.titleEl, 'Clique na Esfera');
-      this.setTextIfChanged(this.descEl, 'Você é a Esfera, selada há eras. Cada clique seu arranca Fé das mentes mortais.');
-      this.setTextIfChanged(this.trackerMetaEl, `Meta inicial: ${formatNumber(targetFaith)} Fé`);
-      this.setTextIfChanged(this.trackerValEl, `${formatNumber(faith)} / ${formatNumber(targetFaith)} Fé (${percent}%)`);
+      this.setTextIfChanged(this.badgeEl, t('tour.initialBadge'));
+      this.setTextIfChanged(this.titleEl, t('tour.initialTitle'));
+      this.setTextIfChanged(this.descEl, t('tour.initialDesc'));
+      this.setTextIfChanged(this.trackerMetaEl, t('prog.tour.sphere.trackerMeta', { target: formatNumber(targetFaith) }));
+      this.setTextIfChanged(
+        this.trackerValEl,
+        t('prog.tour.sphere.trackerVal', {
+          current: formatNumber(faith),
+          target: formatNumber(targetFaith),
+          percent,
+        })
+      );
       this.setStyleIfChanged(this.trackerFillEl, 'width', `${percent}%`);
       this.setStyleIfChanged(this.trackerFillEl, 'background', 'linear-gradient(90deg, #f59e0b, #fef08a)');
-      this.setTextIfChanged(this.actionTipEl, 'Clique na Esfera até juntar Fé suficiente.');
+      this.setTextIfChanged(this.actionTipEl, t('tour.initialActionTip'));
     } else {
       // Step 2: Buy follower
       this.setIconIfChanged('temple');
-      this.setTextIfChanged(this.badgeEl, 'ETAPA 2/2 • CONVERTA FIÉIS');
-      this.setTextIfChanged(this.titleEl, 'Converta seu primeiro fiel');
-      this.setTextIfChanged(this.descEl, 'Um mortal ouviu o chamado da Esfera. Converta-o para o Pátio dos Fiéis para gerar Fé. Atenda aos pedidos dos fiéis oferecendo Milagres para ganhar Fé extra.');
-      this.setTextIfChanged(this.trackerMetaEl, `Custo: ${formatNumber(targetFaith)} Fé`);
+      this.setTextIfChanged(this.badgeEl, t('prog.tour.follower.badge'));
+      this.setTextIfChanged(this.titleEl, t('prog.tour.follower.title'));
+      this.setTextIfChanged(this.descEl, t('prog.tour.follower.desc'));
+      this.setTextIfChanged(this.trackerMetaEl, t('prog.tour.follower.trackerMeta', { cost: formatNumber(targetFaith) }));
       // After skipping the Sphere step the Faith may still fall short, so show what is missing.
       const ready = faith >= targetFaith;
-      this.setTextIfChanged(this.trackerValEl, ready ? 'Pronto para converter!' : `${formatNumber(faith)} / ${formatNumber(targetFaith)} Fé (${percent}%)`);
+      this.setTextIfChanged(
+        this.trackerValEl,
+        ready
+          ? t('prog.tour.follower.ready')
+          : t('prog.tour.sphere.trackerVal', {
+              current: formatNumber(faith),
+              target: formatNumber(targetFaith),
+              percent,
+            })
+      );
       this.setStyleIfChanged(this.trackerFillEl, 'width', `${ready ? 100 : percent}%`);
       this.setStyleIfChanged(this.trackerFillEl, 'background', ready ? 'linear-gradient(90deg, #22c55e, #86efac)' : 'linear-gradient(90deg, #f59e0b, #fef08a)');
-      this.setTextIfChanged(this.actionTipEl, 'Clique em “CONVERTER FIEL” para iniciar a produção de Fé.');
+      this.setTextIfChanged(this.actionTipEl, t('prog.tour.follower.actionTip'));
     }
   }
 
@@ -374,12 +402,13 @@ export class OnboardingGuide {
       if ('targetSelector' in tutorial) this.focusCard(tutorial.cardId, true, tutorial.targetSelector);
       else this.focusCard(tutorial.cardId, true);
     }
+    const copy = getCardTutorialCopy(tutorial);
     this.setIconIfChanged(tutorial.icon);
-    this.setTextIfChanged(this.badgeEl, 'CONHEÇA A MECÂNICA');
-    this.setTextIfChanged(this.titleEl, tutorial.title);
-    this.setTextIfChanged(this.descEl, tutorial.lore);
-    this.setTextIfChanged(this.actionTipEl, tutorial.basics);
-    this.setTextIfChanged(this.skipBtn, 'Entendi');
+    this.setTextIfChanged(this.badgeEl, t('prog.tour.tutorialBadge'));
+    this.setTextIfChanged(this.titleEl, copy.title);
+    this.setTextIfChanged(this.descEl, copy.lore);
+    this.setTextIfChanged(this.actionTipEl, copy.basics);
+    this.setTextIfChanged(this.skipBtn, t('dialog.understood'));
     const tracker = this.trackerEl ?? (this.trackerEl = document.getElementById('spotlight-balloon-tracker'));
     this.setStyleIfChanged(tracker, 'display', 'none');
     this.applyPositionSync();

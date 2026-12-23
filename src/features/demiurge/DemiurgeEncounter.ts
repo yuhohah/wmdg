@@ -11,12 +11,14 @@ import type { GameStateManager } from '../../core/GameState.js';
 import { events, GameEvents } from '../../core/EventBus.js';
 import type { AudioManager } from '../../systems/audio.js';
 import {
-  DEMIURGE_LABELS,
   DEMIURGE_RESOURCES,
   challengeDemiurge,
+  getDemiurgeTargetLabel,
   summonDemiurge,
   tickDemiurge,
 } from '../../systems/demiurge.js';
+import { t } from '../../i18n/index.js';
+import { formatFixed } from '../../systems/numberFormat.js';
 import { cultDialog } from '../../ui/CultDialog.js';
 import { getVisualFps, VisualFrameClock } from '../../ui/visualTiming.js';
 import { SaveSystem } from '../../systems/saveSystem.js';
@@ -80,6 +82,8 @@ export class DemiurgeEncounter {
 
   private announcing = false;
   private lossDialog?: HTMLDialogElement;
+  private lossExportState: 'idle' | 'generateError' | 'success' | 'downloadOnly' | 'copyOnly' | 'fail' =
+    'idle';
   private phase = '';
 
   // Smooth visual state gated by VisualFrameClock (30 FPS default / 60 FPS optional)
@@ -141,10 +145,7 @@ export class DemiurgeEncounter {
 
     this.actor.type = 'button';
     this.actor.className = 'demiurge-actor';
-    this.actor.setAttribute('aria-label', 'Desafiar o Demiurgo');
-    this.actor.title = 'Clique ou toque para desafiar o Demiurgo';
     this.actorPrompt.className = 'demiurge-actor-prompt';
-    this.actorPrompt.textContent = '⚔ Desafiar';
     this.actorPrompt.setAttribute('aria-hidden', 'true');
     this.actor.append(this.actorPrompt);
 
@@ -204,7 +205,6 @@ export class DemiurgeEncounter {
 
     this.challengeButton.type = 'button';
     this.challengeButton.className = 'demiurge-challenge';
-    this.challengeButton.textContent = 'Enfrentar o Demiurgo';
     this.challengeButton.hidden = true;
     this.challengeButton.addEventListener('click', challenge);
 
@@ -219,6 +219,9 @@ export class DemiurgeEncounter {
     this.actor.hidden = true;
     this.status.hidden = true;
     document.body.append(this.sceneCanvas, this.actor, this.status, this.challengeButton);
+
+    this.refreshLocale();
+    events.on(GameEvents.LOCALE_CHANGED, () => this.refreshLocale());
 
     window.addEventListener('resize', () => {
       this.cachedAnchors = null;
@@ -275,9 +278,9 @@ export class DemiurgeEncounter {
       this.announcing = true;
       loadBossSprites('boss_demiurge');
       void cultDialog(
-        'O Demiurgo apareceu',
-        'O Demiurgo apareceu e deve ser derrotado! Ele vai consumir Fé, Fiéis, Fervor, Fragmentos e Gnose, nessa ordem. Se a Gnose chegar a zero, você perde o jogo. Clique ou toque nele para desafiá-lo: ele deixará os recursos, descerá até a Esfera e os Fiéis iniciarão a procissão para a batalha. Cada recurso e sua geração por segundo são drenados em até 4 segundos; recursos vazios são pulados. O encontro pausa enquanto você estiver fora do jogo.',
-        'Enfrentar o Demiurgo'
+        t('finale.demiurge.announce.title'),
+        () => t('finale.demiurge.announce.body'),
+        t('finale.demiurge.announce.confirm')
       ).then((accepted) => {
         if (accepted && this.gs.demiurge === d) {
           d.phase = 'walking';
@@ -316,10 +319,7 @@ export class DemiurgeEncounter {
       this.challengeButton.hidden = !canChallenge;
     }
     if (canChallenge) {
-      const label = d.phase === 'defeated' ? 'Redesafiar o Demiurgo' : '⚔ Enfrentar o Demiurgo';
-      if (this.challengeButton.textContent !== label) {
-        this.challengeButton.textContent = label;
-      }
+      this.syncChallengeButtonLabel();
     }
 
     this.syncHudCorruption();
@@ -612,12 +612,15 @@ export class DemiurgeEncounter {
       frame = Math.floor(this.walkCycleSec / 0.086) % bossLoopFrameCount(sheet ?? undefined);
 
       const curseStacks = this.gs.getBossCurseStacks();
-      const curseTag = curseStacks > 0 ? ` · Maldição ${curseStacks}/5` : '';
+      const curseTag = curseStacks > 0 ? t('finale.demiurge.status.curseTag', { stacks: curseStacks }) : '';
       this.updateStatusBanner(
-        `Demiurgo · Rastejando até ${DEMIURGE_LABELS[d.target]}${curseTag}`,
+        t('finale.demiurge.status.walkingTitle', {
+          target: getDemiurgeTargetLabel(d.target),
+          curse: curseTag,
+        }),
         curseStacks >= 5
-          ? 'Clique no Demiurgo para iniciar o duelo (HITKILL se errar aparo — ou purifique contra Caos Primordial)'
-          : 'Clique no Demiurgo para interromper e iniciar o duelo',
+          ? t('finale.demiurge.status.walkingSubCursed')
+          : t('finale.demiurge.status.walkingSub'),
         null,
         ESSENCE_PALETTES[d.target]?.primary
       );
@@ -640,7 +643,7 @@ export class DemiurgeEncounter {
       const drainRatio = Math.max(0, Math.min(1, this.smoothElapsed / DRAIN_DURATION_SEC));
       const remainingPct = Math.round((1 - drainRatio) * 100);
       const remainingSec = Math.max(0, DRAIN_DURATION_SEC - this.smoothElapsed);
-      const remainingSecStr = `${remainingSec.toFixed(1).replace('.', ',')}s`;
+      const remainingSecStr = `${formatFixed(remainingSec, 1)}s`;
       const palette = ESSENCE_PALETTES[d.target] ?? ESSENCE_PALETTES[0];
 
       const orbNormX = this.facing === 1 ? 0.74 : 0.26;
@@ -665,21 +668,31 @@ export class DemiurgeEncounter {
       this.syncHudCorruption();
 
       const curseStacks = this.gs.getBossCurseStacks();
-      const curseTag = curseStacks > 0 ? ` · Maldição ${curseStacks}/5` : '';
+      const curseTag = curseStacks > 0 ? t('finale.demiurge.status.curseTag', { stacks: curseStacks }) : '';
       const isGnoseTarget = d.target === 4;
       const gnoseEmpty = isGnoseTarget && this.gs.gnosePoints <= 0;
+      const targetLabel = getDemiurgeTargetLabel(d.target);
       const drainTitle = isGnoseTarget
         ? gnoseEmpty
-          ? `Demiurgo · Apagando a Gnose (${remainingSecStr})${curseTag}`
-          : `Demiurgo · Drenando ${DEMIURGE_LABELS[d.target]} (${remainingPct}% · ${remainingSecStr})${curseTag}`
-        : `Demiurgo · Drenando ${DEMIURGE_LABELS[d.target]} (${remainingPct}%)${curseTag}`;
+          ? t('finale.demiurge.status.erasingGnosisTitle', { sec: remainingSecStr, curse: curseTag })
+          : t('finale.demiurge.status.drainingGnosisTitle', {
+              target: targetLabel,
+              pct: remainingPct,
+              sec: remainingSecStr,
+              curse: curseTag,
+            })
+        : t('finale.demiurge.status.drainingTitle', {
+            target: targetLabel,
+            pct: remainingPct,
+            curse: curseTag,
+          });
       const drainSub = isGnoseTarget
         ? gnoseEmpty
-          ? `PERIGO FINAL: Gnose zerada — ${remainingSecStr} até o fim do culto! Clique nele agora!`
-          : `PERIGO FINAL: ${remainingSecStr} até a Gnose zerar e o culto se apagar! Clique nele agora!`
+          ? t('finale.demiurge.status.drainingGnosisEmptySub', { sec: remainingSecStr })
+          : t('finale.demiurge.status.drainingGnosisSub', { sec: remainingSecStr })
         : curseStacks >= 5
-          ? 'Clique no Demiurgo para detê-lo (HITKILL se errar aparo — ou purifique na Gnose)'
-          : 'Clique no Demiurgo para detê-lo e levá-lo à Esfera';
+          ? t('finale.demiurge.status.drainingSubCursed')
+          : t('finale.demiurge.status.drainingSub');
       this.updateStatusBanner(drainTitle, drainSub, 1 - drainRatio, palette.primary);
     } else if (d.phase === 'approaching') {
       if (!blocked && dt > 0) {
@@ -789,8 +802,8 @@ export class DemiurgeEncounter {
         }
 
         this.updateStatusBanner(
-          'O Demiurgo abandona os recursos…',
-          'Ele serpenteia até o Altar para atacar a Esfera Divina!',
+          t('finale.demiurge.status.approachingTitle'),
+          t('finale.demiurge.status.approachingSub'),
           null,
           '#f6dc9a'
         );
@@ -831,8 +844,8 @@ export class DemiurgeEncounter {
         }
 
         this.updateStatusBanner(
-          'O Demiurgo investe contra a Esfera!',
-          'A Encarnação convoca os Fiéis para formar a roda sagrada…',
+          t('finale.demiurge.status.assaultTitle'),
+          t('finale.demiurge.status.assaultSub'),
           null,
           '#c084fc'
         );
@@ -902,8 +915,8 @@ export class DemiurgeEncounter {
       dyingOverlay = { cx, cy, sphereX, sphereY, worldScale, u };
 
       this.updateStatusBanner(
-        'O Demiurgo foi subjugado!',
-        'A sombra do falso criador se dissolve perante a luz da Esfera…',
+        t('finale.demiurge.status.dyingTitle'),
+        t('finale.demiurge.status.dyingSub'),
         1 - u,
         '#ddc99a'
       );
@@ -1377,19 +1390,108 @@ export class DemiurgeEncounter {
     }
   }
 
+  private syncChallengeButtonLabel(): void {
+    const label =
+      this.gs.demiurge.phase === 'defeated'
+        ? t('finale.demiurge.challenge.rematch')
+        : t('finale.demiurge.challenge.fight');
+    if (this.challengeButton.textContent !== label) {
+      this.challengeButton.textContent = label;
+    }
+  }
+
+  public refreshLocale(): void {
+    this.actor.setAttribute('aria-label', t('finale.demiurge.actor.aria'));
+    this.actor.title = t('finale.demiurge.actor.title');
+    this.actorPrompt.textContent = t('finale.demiurge.actor.prompt');
+
+    const phase = this.gs.demiurge.phase;
+    if (phase === 'walking' || phase === 'draining' || phase === 'defeated') {
+      this.syncChallengeButtonLabel();
+    } else {
+      this.challengeButton.textContent = t('finale.demiurge.challenge.confront');
+    }
+
+    if (this.announcing) {
+      const titleEl = document.querySelector<HTMLElement>('.cult-dialog #cult-dialog-title');
+      const confirmBtn = document.querySelector<HTMLButtonElement>('.cult-dialog .cult-dialog-actions button:last-child');
+      if (titleEl) titleEl.textContent = t('finale.demiurge.announce.title');
+      if (confirmBtn) confirmBtn.textContent = t('finale.demiurge.announce.confirm');
+    }
+
+    this.refreshLossDialogLocale();
+
+    if (
+      this.ready() &&
+      document.visibilityState !== 'hidden' &&
+      (phase === 'walking' || phase === 'draining' || phase === 'approaching' || phase === 'dying')
+    ) {
+      this.renderFrame(0, this.hasBlockingModal());
+    }
+  }
+
+  private refreshLossDialogLocale(): void {
+    const dialog = this.lossDialog;
+    if (!dialog) return;
+
+    const titleEl = dialog.querySelector<HTMLElement>('#demiurge-loss-title');
+    if (titleEl) titleEl.textContent = t('finale.demiurge.loss.title');
+    const bodyEl = dialog.querySelector<HTMLElement>('.demiurge-loss-body');
+    if (bodyEl) bodyEl.textContent = t('finale.demiurge.loss.body');
+    const restartBtn = dialog.querySelector<HTMLButtonElement>('[data-restart]');
+    if (restartBtn) restartBtn.textContent = t('finale.demiurge.loss.restartBtn');
+
+    const exportBtn = dialog.querySelector<HTMLButtonElement>('[data-export]');
+    const feedbackEl = dialog.querySelector<HTMLParagraphElement>('.cult-dialog-feedback');
+    if (!exportBtn || !feedbackEl) return;
+
+    feedbackEl.classList.remove('is-error');
+    const filename = 'cult-of-the-sphere-save.txt';
+
+    switch (this.lossExportState) {
+      case 'idle':
+        exportBtn.textContent = t('finale.demiurge.loss.exportBtn');
+        feedbackEl.textContent = '';
+        break;
+      case 'generateError':
+        exportBtn.textContent = t('finale.demiurge.loss.exportBtn');
+        feedbackEl.classList.add('is-error');
+        feedbackEl.textContent = t('finale.demiurge.loss.exportGenerateError');
+        break;
+      case 'success':
+        exportBtn.textContent = t('finale.demiurge.loss.exportSuccessBtn');
+        feedbackEl.textContent = t('finale.demiurge.loss.exportSuccessFeedback', { filename });
+        break;
+      case 'downloadOnly':
+        exportBtn.textContent = t('finale.demiurge.loss.exportDownloadOnlyBtn');
+        feedbackEl.textContent = t('finale.demiurge.loss.exportDownloadOnlyFeedback', { filename });
+        break;
+      case 'copyOnly':
+        exportBtn.textContent = t('finale.demiurge.loss.exportCopyOnlyBtn');
+        feedbackEl.textContent = t('finale.demiurge.loss.exportCopyOnlyFeedback');
+        break;
+      case 'fail':
+        exportBtn.textContent = t('finale.demiurge.loss.exportBtn');
+        feedbackEl.classList.add('is-error');
+        feedbackEl.textContent = t('finale.demiurge.loss.exportFailFeedback');
+        break;
+    }
+  }
+
   private showLoss(): void {
     const dialog = document.createElement('dialog');
     this.lossDialog = dialog;
+    this.lossExportState = 'idle';
     dialog.className = 'cult-dialog';
     dialog.setAttribute('aria-labelledby', 'demiurge-loss-title');
     dialog.innerHTML =
-      '<h2 id="demiurge-loss-title">O Demiurgo consumiu a Gnose</h2>' +
-      '<p>Você perdeu o jogo. A última centelha do culto se apagou.</p>' +
+      '<h2 id="demiurge-loss-title"></h2>' +
+      '<p class="demiurge-loss-body"></p>' +
       '<p class="cult-dialog-feedback" role="status" aria-live="polite"></p>' +
-      '<div class="cult-dialog-actions"><button type="button" data-export>Exportar progresso</button><button type="button" data-restart>Reiniciar o culto</button></div>';
+      '<div class="cult-dialog-actions"><button type="button" data-export></button><button type="button" data-restart></button></div>';
+    this.refreshLossDialogLocale();
     dialog.addEventListener('cancel', (e) => e.preventDefault());
 
-    const feedbackEl = dialog.querySelector<HTMLParagraphElement>('.cult-dialog-feedback')!;
     const exportBtn = dialog.querySelector<HTMLButtonElement>('[data-export]')!;
     let exporting = false;
 
@@ -1397,7 +1499,7 @@ export class DemiurgeEncounter {
       if (exporting) return;
       exporting = true;
       exportBtn.disabled = true;
-      void this.exportLossSave(dialog, exportBtn, feedbackEl).finally(() => {
+      void this.exportLossSave(dialog).finally(() => {
         exporting = false;
         exportBtn.disabled = false;
         if (
@@ -1419,18 +1521,13 @@ export class DemiurgeEncounter {
     this.save();
   }
 
-  private async exportLossSave(
-    dialog: HTMLDialogElement,
-    exportBtn: HTMLButtonElement,
-    feedbackEl: HTMLParagraphElement
-  ): Promise<void> {
-    feedbackEl.classList.remove('is-error');
+  private async exportLossSave(dialog: HTMLDialogElement): Promise<void> {
     let saveStr: string;
     try {
       saveStr = SaveSystem.exportSave(this.gs.buildSaveData());
     } catch {
-      feedbackEl.classList.add('is-error');
-      feedbackEl.textContent = 'Não foi possível gerar o código de progresso. Tente novamente.';
+      this.lossExportState = 'generateError';
+      this.refreshLossDialogLocale();
       return;
     }
 
@@ -1447,22 +1544,15 @@ export class DemiurgeEncounter {
       this.copyViaDialogTextarea(dialog, saveStr);
 
     if (copied && downloaded) {
-      exportBtn.textContent = 'Progresso exportado';
-      feedbackEl.textContent =
-        'Código copiado para a área de transferência e baixado em cult-of-the-sphere-save.txt.';
+      this.lossExportState = 'success';
     } else if (downloaded) {
-      exportBtn.textContent = 'Backup baixado';
-      feedbackEl.textContent =
-        'Arquivo cult-of-the-sphere-save.txt baixado (a cópia automática foi bloqueada pelo navegador).';
+      this.lossExportState = 'downloadOnly';
     } else if (copied) {
-      exportBtn.textContent = 'Código copiado';
-      feedbackEl.textContent =
-        'Código copiado para a área de transferência. Cole-o em Importar Progresso para restaurar.';
+      this.lossExportState = 'copyOnly';
     } else {
-      feedbackEl.classList.add('is-error');
-      feedbackEl.textContent =
-        'Não foi possível copiar nem baixar o progresso automaticamente. Tente novamente.';
+      this.lossExportState = 'fail';
     }
+    this.refreshLossDialogLocale();
   }
 
   private downloadSaveFile(dialog: HTMLDialogElement, content: string, filename: string): boolean {

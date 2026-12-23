@@ -1,4 +1,5 @@
 import type { ActiveBossBattle } from '../../../types.js';
+import { t } from '../../../i18n/index.js';
 import { odinParryCue } from '../../../systems/odinParry.js';
 import {
   BLESSING_DURATION,
@@ -696,14 +697,14 @@ export function renderBattleWorldScene(rc: BattleWorldRenderContext): void {
       if (incState !== 'guarding') {
         const caption =
           incState === 'leading_return'
-            ? '\u2726 DE VOLTA AO PÁTIO \u2726'
+            ? t('gnose.canvas.caption.leadingReturn')
             : incState === 'returning_to_altar'
-              ? '\u2726 RETORNANDO AO ALTAR \u2726'
+              ? t('gnose.canvas.caption.returningToAltar')
               : incState === 'walking_to_patio'
-                ? '\u2726 BUSCANDO OS FIÉIS \u2726'
+                ? t('gnose.canvas.caption.walkingToPatio')
                 : incState === 'gathering_at_patio'
-                  ? '\u2726 CONVOCANDO A FILA \u2726'
-                  : '\u2726 FORMANDO A RODA SAGRADA \u2726';
+                  ? t('gnose.canvas.caption.gatheringAtPatio')
+                  : t('gnose.canvas.caption.leadingProcession');
         ctx.save();
         ctx.font = '700 13px VT323, monospace';
         ctx.textAlign = 'center';
@@ -774,7 +775,7 @@ export function renderBattleWorldScene(rc: BattleWorldRenderContext): void {
       ctx.fillStyle = '#fff3c4';
       ctx.font = '700 32px VT323, monospace';
       ctx.textAlign = 'center';
-      ctx.fillText('VITÓRIA', sphereLocalX, sphereLocalY - 240 - progress * 20);
+      ctx.fillText(t('gnose.canvas.victory'), sphereLocalX, sphereLocalY - 240 - progress * 20);
       ctx.globalAlpha = Math.max(0, 1 - progress * 3);
       ctx.strokeStyle = 'rgba(255, 240, 187, 0.72)';
       ctx.lineWidth = 2.5;

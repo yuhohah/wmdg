@@ -20,46 +20,46 @@
 
       <!-- Top HUD Bar -->
       <header class="top-hud-bar">
-        <button id="cult-status-btn" class="cult-wordmark" type="button" aria-label="Cult of the Sphere — Status do Culto" aria-haspopup="dialog" aria-controls="cult-status-modal" aria-expanded="false"><span class="cult-mark" data-icon="sphere" aria-hidden="true"></span><span>CULT OF<br>THE SPHERE</span></button>
+        <button id="cult-status-btn" class="cult-wordmark" type="button" aria-label="Cult of the Sphere — Status do Culto" data-i18n-aria="hud.cultStatusAria" aria-haspopup="dialog" aria-controls="cult-status-modal" aria-expanded="false"><span class="cult-mark" data-icon="sphere" aria-hidden="true"></span><span>CULT OF<br>THE SPHERE</span></button>
         <!-- Left: Integrated Resources Box (Fé & Fervor) -->
         <div class="resources-hud-card">
-          <div class="resources-hud-header">RECURSOS</div>
+          <div class="resources-hud-header" data-i18n="hud.resources">RECURSOS</div>
           <div class="resources-hud-row">
-            <div class="resource-item resource-item-faith" data-currency="faith" tabindex="0" aria-label="Fé">
+            <div class="resource-item resource-item-faith" data-currency="faith" tabindex="0" aria-label="Fé" data-i18n-aria="resource.faith">
               <span class="res-name" data-icon="star" aria-hidden="true"></span>
-              <span class="res-label">Fé</span>
+              <span class="res-label" data-i18n="resource.faith">Fé</span>
               <span id="faith-counter" class="res-num">1</span>
               <span class="res-dash">-</span>
               <span id="faith-per-sec-counter" class="res-rate">0/s</span>
             </div>
             <div class="resource-divider"></div>
-            <div class="resource-item resource-item-followers" data-currency="followers" tabindex="0" aria-label="Fiéis">
+            <div class="resource-item resource-item-followers" data-currency="followers" tabindex="0" aria-label="Fiéis" data-i18n-aria="resource.faithful">
               <span class="res-name" data-icon="followers" aria-hidden="true"></span>
-              <span class="res-label">Fiéis</span>
+              <span class="res-label" data-i18n="resource.faithful">Fiéis</span>
               <span id="followers-counter" class="res-num">0</span>
               <span class="res-dash">-</span>
               <span class="res-rate"></span>
             </div>
             <div class="resource-divider" id="hud-fervor-divider"></div>
-            <div class="resource-item resource-item-fervor" id="hud-fervor-item" data-currency="fervor" tabindex="0" aria-label="Fervor">
+            <div class="resource-item resource-item-fervor" id="hud-fervor-item" data-currency="fervor" tabindex="0" aria-label="Fervor" data-i18n-aria="resource.fervor">
               <span class="res-name" data-icon="fervor" aria-hidden="true"></span>
-              <span class="res-label">Fervor</span>
+              <span class="res-label" data-i18n="resource.fervor">Fervor</span>
               <span id="fervor-counter-hud" class="res-num">0</span>
               <span class="res-dash">-</span>
               <span id="fervor-rate-counter-hud" class="res-rate">0/s</span>
             </div>
             <div class="resource-divider" id="hud-relic-divider"></div>
-            <div class="resource-item resource-item-relic" id="hud-relic-item" data-currency="relics" tabindex="0" aria-label="Fragmentos">
+            <div class="resource-item resource-item-relic" id="hud-relic-item" data-currency="relics" tabindex="0" aria-label="Fragmentos" data-i18n-aria="resource.fragments">
               <span class="res-name" data-icon="gem" aria-hidden="true"></span>
-              <span class="res-label">Fragmentos</span>
+              <span class="res-label" data-i18n="resource.fragments">Fragmentos</span>
               <span id="relic-counter-hud" class="res-num">0</span>
               <span class="res-dash">-</span>
               <span id="relic-rate-counter-hud" class="res-rate">0/s</span>
             </div>
             <div class="resource-divider" id="hud-gnose-divider" style="display: none;"></div>
-            <div class="resource-item resource-item-gnose" id="hud-gnose-item" data-currency="gnose" tabindex="0" aria-label="Gnose" style="display: none;">
+            <div class="resource-item resource-item-gnose" id="hud-gnose-item" data-currency="gnose" tabindex="0" aria-label="Gnose" data-i18n-aria="resource.gnosis" style="display: none;">
               <span class="res-name" data-icon="gnose" aria-hidden="true"></span>
-              <span class="res-label">Gnose</span>
+              <span class="res-label" data-i18n="resource.gnosis">Gnose</span>
               <span id="gnose-counter-hud" class="res-num">0</span>
               <span class="res-dash">-</span>
               <span id="gnose-mult-counter-hud" class="res-rate">×1</span>
@@ -70,35 +70,42 @@
         <!-- Right Group: Achievements, Audio & Settings Buttons -->
         <div class="top-right-group">
           <button id="achievements-hud-btn" class="icon-btn-gold"
-            aria-label="Grimório de Conquistas"><span data-icon="laurel"></span>
+            aria-label="Grimório de Conquistas" data-i18n-aria="hud.achievementsAria"><span data-icon="laurel"></span>
           </button>
           <button id="music-quick-btn" class="icon-btn-gold"
-            aria-label="Desligar música" title="Desligar música">
+            aria-label="Desligar música" title="Desligar música" data-i18n-aria="settings.audio.quickMusicOff" data-i18n-title="settings.audio.quickMusicOff">
             <span id="music-icon-on" data-icon="music"></span><span id="music-icon-off" data-icon="music-off" style="display: none;"></span>
           </button>
-          <button id="settings-btn" class="icon-btn-gold" aria-label="Configurações"><span data-icon="gear"></span>
+          <button id="settings-btn" class="icon-btn-gold" aria-label="Configurações" data-i18n-aria="hud.settingsAria"><span data-icon="gear"></span>
           </button>
         </div>
       </header>
 
       <!-- START SCREEN CONTENT -->
-      <section id="start-screen" class="main-content screen active" aria-label="Tela Inicial">
+      <section id="start-screen" class="main-content screen active" aria-label="Tela Inicial" data-i18n-aria="start.screenAria">
         <div class="slide-card">
           <div class="slide-card-header">
             <h1 class="slide-title">CULT OF THE SPHERE</h1>
           </div>
 
           <div class="start-sphere-emblem">
-            <div id="start-sphere" class="start-sphere-img" role="img" aria-label="A Entidade Divina"></div>
+            <div id="start-sphere" class="start-sphere-img" role="img" aria-label="A Entidade Divina" data-i18n-aria="start.emblemAria"></div>
           </div>
 
           <div class="play-btn-container">
             <button id="play-btn" class="btn-slide-play" type="button">
-              <span>INICIAR CULTO</span>
+              <span data-i18n="start.play">INICIAR CULTO</span>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5 3 19 12 5 21 5 3"></polygon>
               </svg>
             </button>
+          </div>
+
+          <div class="start-locale-switcher">
+            <div class="fps-segmented-control start-locale-control" role="group" aria-label="Idioma" data-i18n-aria="start.locale.aria">
+              <button type="button" id="start-locale-pt" class="btn-fps-option active" data-locale="pt-BR" aria-pressed="true" data-i18n="start.locale.pt" data-i18n-title="start.locale.ptTitle" title="Mudar para Português (BR)">PT</button>
+              <button type="button" id="start-locale-en" class="btn-fps-option" data-locale="en" aria-pressed="false" data-i18n="start.locale.en" data-i18n-title="start.locale.enTitle" title="Mudar para Inglês">EN</button>
+            </div>
           </div>
         </div>
       </section>
@@ -137,12 +144,12 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="sphere"></span>
-                  <h3 class="dodeca-card-title">Altar da Esfera</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.sphere.title">Altar da Esfera</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
                 <section id="panel-center" class="center-frame" style="width: 100%; border: none; background: transparent; padding: 0;">
-                  <div class="sacred-window-heading"><span class="world-eyebrow">RELICÁRIO DA ESFERA</span><h2>A Esfera</h2><p>Que o chamado seja ouvido.</p></div>
+                  <div class="sacred-window-heading"><span class="world-eyebrow" data-i18n="card.sphere.eyebrow">RELICÁRIO DA ESFERA</span><h2 data-i18n="card.sphere.heading">A Esfera</h2><p data-i18n="card.sphere.subtitle">Que o chamado seja ouvido.</p></div>
                   <div class="center-frame-content">
                     <div class="sphere-presentation-area">
                       <!-- CLICKABLE DIVINE SPHERE IN THE MIDDLE OF THE SCREEN -->
@@ -151,11 +158,11 @@
                         <div class="sphere-orbit-ring ring-2"></div>
                         <div class="sphere-aura"></div>
 
-                        <div id="divine-sphere-btn" class="divine-sphere-btn" role="button" tabindex="0" aria-label="Clicar na Esfera" aria-keyshortcuts="Space"></div>
+                        <div id="divine-sphere-btn" class="divine-sphere-btn" role="button" tabindex="0" aria-label="Clicar na Esfera" data-i18n-aria="card.sphere.clickAria" aria-keyshortcuts="Space"></div>
                       </div>
                     </div>
                   </div>
-                  <div class="sacred-window-footer"><span>CANALIZAR FÉ</span><p>Clique na Esfera (<span id="sphere-click-val" class="sphere-click-val">+1 Fé</span>)</p></div>
+                  <div class="sacred-window-footer"><span data-i18n="card.sphere.footerLabel">CANALIZAR FÉ</span><p><data data-i18n="card.sphere.footerPrompt">Clique na Esfera</data> (<span id="sphere-click-val" class="sphere-click-val">+1 Fé</span>)</p></div>
                 </section>
               </div>
             </div>
@@ -165,21 +172,21 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="followers"></span>
-                  <h3 class="dodeca-card-title">Pátio dos Fiéis</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.followers.title">Pátio dos Fiéis</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
                 <div id="tab-followers" class="tab-pane active" style="display: block;">
                   <div class="followers-tab-header">
                     <div class="followers-stat-group">
-                      <span class="followers-stat-label">Almas devotadas</span>
+                      <span class="followers-stat-label" data-i18n="card.followers.statLabel">Almas devotadas</span>
                       <div class="followers-stat-row">
                         <span id="followers-total-count" class="followers-total-val">0</span>
-                        <span class="followers-stat-unit">Fiéis</span>
+                        <span class="followers-stat-unit" data-i18n="resource.faithful">Fiéis</span>
                       </div>
                     </div>
                     <div class="followers-production-summary">
-                      <span class="followers-production-label">Produção de Fé</span>
+                      <span class="followers-production-label" data-i18n="card.followers.productionLabel">Produção de Fé</span>
                       <div class="followers-rate-badge" id="followers-rate-badge">+0 Fé/s</div>
                     </div>
                   </div>
@@ -191,17 +198,17 @@
 
                   <label class="card-automation-toggle" id="auto-followers-wrap" hidden>
                     <input type="checkbox" id="auto-followers-toggle" checked />
-                    <span>Auto-Fiéis</span>
+                    <span data-i18n="card.followers.auto">Auto-Fiéis</span>
                   </label>
                   <div class="followers-controls">
                     <!-- Buy 1 Button -->
                     <button id="btn-convert-one" aria-keyshortcuts="Z" class="btn-follower-action btn-convert-primary">
                       <div class="btn-action-main">
-                        <span class="btn-action-title">CONVERTER FIEL <kbd class="hotkey-badge">Z</kbd></span>
+                        <span class="btn-action-title"><span data-i18n="card.followers.convertOne">CONVERTER FIEL</span> <kbd class="hotkey-badge">Z</kbd></span>
                         <span class="btn-action-benefit" id="convert-one-benefit">+1 Fé/s</span>
                       </div>
                       <div class="btn-action-cost">
-                        <span>CUSTO:</span>
+                        <span data-i18n="card.followers.costLabel">CUSTO:</span>
                         <span class="cost-val" id="convert-one-cost-val">20 Fé</span>
                       </div>
                     </button>
@@ -227,7 +234,7 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="unlock"></span>
-                  <h3 class="dodeca-card-title">Desbloqueios</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.unlocks.title">Desbloqueios</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
@@ -240,7 +247,7 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="fervor"></span>
-                  <h3 class="dodeca-card-title">Fervor Sagrado</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.fervor.title">Fervor Sagrado</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
@@ -248,11 +255,11 @@
                   <p id="fervor-resonance" class="fervor-resonance" hidden></p>
                   <label class="card-automation-toggle" id="auto-fervor-wrap" hidden>
                     <input type="checkbox" id="auto-fervor-toggle" checked />
-                    <span>Auto-Ritos</span>
+                    <span data-i18n="card.fervor.auto">Auto-Ritos</span>
                   </label>
                   <label class="card-automation-toggle" id="bulk-fervor-wrap" hidden>
                     <input type="checkbox" id="bulk-fervor-toggle" />
-                    <span>Compra máxima</span>
+                    <span data-i18n="card.fervor.bulk">Compra máxima</span>
                   </label>
                   <div class="card-list" id="fervor-upgrades-list"></div>
                 </div>
@@ -260,8 +267,8 @@
               <div class="dodeca-card-locked-overlay" style="display: flex;">
                 <div class="card-lock-seal">
                   <svg class="card-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                  <span class="card-lock-title">SELO DO FERVOR</span>
-                  <span class="card-lock-desc">Rompa o Selo do Fervor para acender a chama.</span>
+                  <span class="card-lock-title" data-i18n="card.fervor.sealTitle">SELO DO FERVOR</span>
+                  <span class="card-lock-desc" data-i18n="card.fervor.sealDesc">Rompa o Selo do Fervor para acender a chama.</span>
                 </div>
               </div>
             </div>
@@ -271,7 +278,7 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="incarnation"></span>
-                  <h3 class="dodeca-card-title">Encarnação Sagrada</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.incarnation.title">Encarnação Sagrada</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
@@ -284,7 +291,7 @@
                       </div>
                     </div>
                     <div class="incarnation-mult-wrapper">
-                      <span class="incarnation-mult-sublabel">Multiplicador dos Fiéis</span>
+                      <span class="incarnation-mult-sublabel" data-i18n="card.incarnation.followerMult">Multiplicador dos Fiéis</span>
                       <div class="incarnation-rate-badge" id="incarnation-rate-badge">x1</div>
                     </div>
                   </div>
@@ -307,7 +314,7 @@
                   <!-- Bênção 2x Fé da Encarnação (Preenche ao Clicar no Altar) -->
                   <div class="incarnation-blessing-panel" id="incarnation-blessing-panel">
                     <div class="incarnation-blessing-header">
-                      <span class="incarnation-blessing-title">✦ BÊNÇÃO <kbd class="hotkey-badge">I</kbd></span>
+                      <span class="incarnation-blessing-title"><span data-i18n="card.incarnation.blessingTitle">✦ BÊNÇÃO</span> <kbd class="hotkey-badge">I</kbd></span>
                       <span class="incarnation-blessing-status" id="incarnation-blessing-status">Inativa</span>
                     </div>
                     <div class="incarnation-blessing-track">
@@ -317,7 +324,7 @@
 
                   <label class="card-automation-toggle" id="auto-incarnation-wrap" hidden>
                     <input type="checkbox" id="auto-incarnation-toggle" checked />
-                    <span>Auto-Evolução</span>
+                    <span data-i18n="card.incarnation.auto">Auto-Evolução</span>
                   </label>
 
                   <div class="incarnation-controls">
@@ -327,7 +334,7 @@
                         <span class="btn-action-benefit" id="incarnation-upgrade-benefit">100x Fervor/s</span>
                       </div>
                       <div class="btn-action-cost" id="incarnation-upgrade-cost-group">
-                        <span id="incarnation-cost-label">CUSTO:</span>
+                        <span id="incarnation-cost-label" data-i18n="card.followers.costLabel">CUSTO:</span>
                         <span class="cost-val" id="incarnation-cost-val">2,5M Fé</span>
                       </div>
                     </button>
@@ -337,8 +344,8 @@
               <div class="dodeca-card-locked-overlay" style="display: flex;">
                 <div class="card-lock-seal">
                   <svg class="card-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                  <span class="card-lock-title">SELO DA ENCARNAÇÃO</span>
-                  <span class="card-lock-desc">Rompa o Selo da Encarnação para manifestar a presença divina no mundo terreno.</span>
+                  <span class="card-lock-title" data-i18n="card.incarnation.sealTitle">SELO DA ENCARNAÇÃO</span>
+                  <span class="card-lock-desc" data-i18n="card.incarnation.sealDesc">Rompa o Selo da Encarnação para manifestar a presença divina no mundo terreno.</span>
                 </div>
               </div>
             </div>
@@ -348,34 +355,34 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="gem"></span>
-                  <h3 class="dodeca-card-title">Relíquias Divinas</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.relics.title">Relíquias Divinas</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
                 <div id="tab-relics" class="tab-pane active" style="display: block;">
                   <label class="card-automation-toggle" id="auto-transmutation-wrap" hidden>
                     <input type="checkbox" id="auto-transmutation-toggle" checked />
-                    <span>Auto-Transmutação</span>
+                    <span data-i18n="card.relics.autoTransmute">Auto-Transmutação</span>
                   </label>
                   <!-- Conversion Section -->
                   <div class="relics-convert-section">
                     <button id="btn-convert-relics" aria-keyshortcuts="CapsLock" class="btn-convert-relics" disabled>
-                      <span class="btn-convert-relics-title">Transmutar toda a Fé <kbd class="hotkey-badge">Caps</kbd></span>
-                      <span class="btn-convert-relics-gain">→ +<span id="relics-to-get">0</span> Fragmentos</span>
+                      <span class="btn-convert-relics-title"><span data-i18n="card.relics.transmute">Transmutar toda a Fé</span> <kbd class="hotkey-badge">Caps</kbd></span>
+                      <span class="btn-convert-relics-gain">→ +<span id="relics-to-get">0</span> <data data-i18n="resource.fragments">Fragmentos</data></span>
                     </button>
                     <div class="relics-extra-rate-text" id="relics-cooldown-line" style="visibility: hidden;">
-                      Transmutação disponível em <span id="relics-convert-cooldown">0</span>s
+                      <data data-i18n="card.relics.cooldownPrefix">Transmutação disponível em</data> <span id="relics-convert-cooldown">0</span>s
                     </div>
                   </div>
 
                   <label class="card-automation-toggle" id="auto-relic-upgrades-wrap" hidden>
                     <input type="checkbox" id="auto-relic-upgrades-toggle" checked />
-                    <span>Auto-Relíquias</span>
+                    <span data-i18n="card.relics.autoUpgrades">Auto-Relíquias</span>
                   </label>
                   <!-- Mythological Relics Upgrades List -->
                   <label class="card-automation-toggle" id="bulk-relics-wrap" hidden>
                     <input type="checkbox" id="bulk-relics-toggle" />
-                    <span>Compra máxima</span>
+                    <span data-i18n="card.relics.bulk">Compra máxima</span>
                   </label>
                   <div class="card-list" id="relic-upgrades-list"></div>
                 </div>
@@ -383,8 +390,8 @@
               <div class="dodeca-card-locked-overlay" style="display: flex;">
                 <div class="card-lock-seal">
                   <svg class="card-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                  <span class="card-lock-title">SELO DAS RELÍQUIAS</span>
-                  <span class="card-lock-desc">Rompa o Selo das Relíquias para transmutar Fé em Fragmentos de deuses caídos.</span>
+                  <span class="card-lock-title" data-i18n="card.relics.sealTitle">SELO DAS RELÍQUIAS</span>
+                  <span class="card-lock-desc" data-i18n="card.relics.sealDesc">Rompa o Selo das Relíquias para transmutar Fé em Fragmentos de deuses caídos.</span>
                 </div>
               </div>
             </div>
@@ -394,7 +401,7 @@
               <div class="dodeca-card-header">
                 <div class="dodeca-card-title-group">
                   <span class="dodeca-card-icon" data-icon="gnose"></span>
-                  <h3 class="dodeca-card-title">Câmara da Gnose</h3>
+                  <h3 class="dodeca-card-title" data-i18n="card.gnose.title">Câmara da Gnose</h3>
                 </div>
               </div>
               <div class="dodeca-card-body">
@@ -402,16 +409,20 @@
                   <div class="gnose-reset-section">
                     <div class="gnose-top-bar">
                       <button id="btn-gnose-reset" class="btn-gnose-reset" disabled>
-                        <span class="btn-gnose-reset-title">Ascender</span>
-                        <span class="btn-gnose-reset-gain">→ +<span id="gnose-to-get">0</span> Gnose</span>
+                        <span class="btn-gnose-reset-title" data-i18n="card.gnose.ascend">Ascender</span>
+                        <span class="btn-gnose-reset-gain">→ +<span id="gnose-to-get">0</span> <data data-i18n="resource.gnosis">Gnose</data></span>
                       </button>
                       <div class="gnose-stats-grid">
-                        <div class="gnose-stat-box">
-                          <span class="gnose-stat-label">GNOSE TOTAL</span>
+                        <div class="gnose-stat-box" title="Saldo atual de Gnose disponível para assimilar nós na Árvore Hermética" data-i18n-title="card.gnose.availableTitle">
+                          <span class="gnose-stat-label" data-i18n="card.gnose.availableLabel">GNOSE DISPONÍVEL</span>
+                          <span id="gnose-available-val" class="gnose-stat-val">0</span>
+                        </div>
+                        <div class="gnose-stat-box" title="Soma de toda Gnose já colhida em Ascensões. Define sua Prontidão e o Bônus Permanente (gastar Gnose não reduz este valor)" data-i18n-title="card.gnose.totalTitle">
+                          <span class="gnose-stat-label" data-i18n="card.gnose.totalLabel">GNOSE TOTAL</span>
                           <span id="gnose-balance-val" class="gnose-stat-val">0</span>
                         </div>
-                        <div class="gnose-stat-box">
-                          <span class="gnose-stat-label">BÔNUS PERMANENTE</span>
+                        <div class="gnose-stat-box" title="Multiplicador permanente sobre Fé/clique, Fé/s e Fervor/s gerado pela sua Gnose Total" data-i18n-title="card.gnose.bonusTitle">
+                          <span class="gnose-stat-label" data-i18n="card.gnose.bonusLabel">BÔNUS PERMANENTE</span>
                           <span id="gnose-passive-mult-val" class="gnose-stat-val">×1</span>
                         </div>
                       </div>
@@ -419,15 +430,15 @@
 
                     <p id="gnose-production-hint" class="gnose-req-hint">A Gnose total obtida aumenta a Fé por clique, a Fé/s e o Fervor/s.</p>
                     <div class="gnose-controls-row">
-                      <span class="gnose-req-hint" id="gnose-req-hint">Ascensão com 1e15 de Fé</span>
+                      <span class="gnose-req-hint" id="gnose-req-hint">1ª Gnose com 1e15 (1.000T) de Fé</span>
                       <div class="gnose-toggles-group">
                         <label class="gnose-toggle-label">
                           <input type="checkbox" id="gnose-confirm-toggle" checked />
-                          <span>Confirmar Ascensão</span>
+                          <span data-i18n="card.gnose.confirmAscension">Confirmar Ascensão</span>
                         </label>
-                        <label class="gnose-toggle-label" title="Pula automaticamente a procissão de entrada e retorno nas batalhas contra Guardiões">
+                        <label class="gnose-toggle-label" title="Pula automaticamente a procissão de entrada e retorno nas batalhas contra Guardiões" data-i18n-title="card.gnose.skipProcessionTitle">
                           <input type="checkbox" id="gnose-skip-procession-toggle" />
-                          <span>Pular procissão</span>
+                          <span data-i18n="card.gnose.skipProcession">Pular procissão</span>
                         </label>
                       </div>
                     </div>
@@ -440,8 +451,8 @@
               <div class="dodeca-card-locked-overlay" style="display: flex;">
                 <div class="card-lock-seal">
                   <svg class="card-lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
-                  <span class="card-lock-title">SELO DA GNOSE</span>
-                  <span class="card-lock-desc">Rompa o Selo da Gnose (1e15 Fé) para dissolver o culto terreno e ascender à Árvore Hermética.</span>
+                  <span class="card-lock-title" data-i18n="card.gnose.sealTitle">SELO DA GNOSE</span>
+                  <span class="card-lock-desc" data-i18n="card.gnose.sealDesc">Alcance 1e15 (1.000T) de Fé e rompa o Selo da Gnose (sem gastar sua Fé) para dissolver o culto terreno e abrir a Árvore Hermética.</span>
                 </div>
               </div>
             </div>
@@ -449,29 +460,29 @@
           </div>
 
           <!-- FLOATING QUICK NAVIGATION RIBBON (TOP CENTER) -->
-          <nav class="board-quicknav-bar" id="board-quicknav-bar" aria-label="Navegação do Culto">
-            <button class="quicknav-btn active" data-target="card-altar-sphere" aria-keyshortcuts="1"><span class="quicknav-ico" data-icon="sphere"></span> <span>Esfera</span><kbd class="hotkey-badge">1</kbd></button>
-            <button class="quicknav-btn" data-target="card-followers" aria-keyshortcuts="2"><span class="quicknav-ico" data-icon="followers"></span> <span>Fiéis</span><kbd class="hotkey-badge">2</kbd></button>
-            <button class="quicknav-btn" data-target="card-unlocks"><span class="quicknav-ico" data-icon="unlock"></span> <span>Desbloqueio</span></button>
-            <button class="quicknav-btn" data-target="card-incarnation" id="quicknav-incarnation" aria-keyshortcuts="3" style="display: none;"><span class="quicknav-ico" data-icon="incarnation"></span> <span>Encarnação</span><kbd class="hotkey-badge">3</kbd></button>
-            <button class="quicknav-btn" data-target="card-fervor" id="quicknav-fervor" aria-keyshortcuts="4" style="display: none;"><span class="quicknav-ico" data-icon="fervor"></span> <span>Fervor</span><kbd class="hotkey-badge">4</kbd></button>
-            <button class="quicknav-btn" data-target="card-relics" id="quicknav-relics" aria-keyshortcuts="5" style="display: none;"><span class="quicknav-ico" data-icon="gem"></span> <span>Relíquias</span><kbd class="hotkey-badge">5</kbd></button>
-            <button class="quicknav-btn" data-target="card-gnose" id="quicknav-gnose" aria-keyshortcuts="6" style="display: none;"><span class="quicknav-ico" data-icon="gnose"></span> <span>Gnose</span><kbd class="hotkey-badge">6</kbd></button>
+          <nav class="board-quicknav-bar" id="board-quicknav-bar" aria-label="Navegação do Culto" data-i18n-aria="nav.aria">
+            <button class="quicknav-btn active" data-target="card-altar-sphere" aria-keyshortcuts="1"><span class="quicknav-ico" data-icon="sphere"></span> <span data-i18n="nav.sphere">Esfera</span><kbd class="hotkey-badge">1</kbd></button>
+            <button class="quicknav-btn" data-target="card-followers" aria-keyshortcuts="2"><span class="quicknav-ico" data-icon="followers"></span> <span data-i18n="nav.followers">Fiéis</span><kbd class="hotkey-badge">2</kbd></button>
+            <button class="quicknav-btn" data-target="card-unlocks"><span class="quicknav-ico" data-icon="unlock"></span> <span data-i18n="nav.unlocks">Desbloqueio</span></button>
+            <button class="quicknav-btn" data-target="card-incarnation" id="quicknav-incarnation" aria-keyshortcuts="3" style="display: none;"><span class="quicknav-ico" data-icon="incarnation"></span> <span data-i18n="nav.incarnation">Encarnação</span><kbd class="hotkey-badge">3</kbd></button>
+            <button class="quicknav-btn" data-target="card-fervor" id="quicknav-fervor" aria-keyshortcuts="4" style="display: none;"><span class="quicknav-ico" data-icon="fervor"></span> <span data-i18n="nav.fervor">Fervor</span><kbd class="hotkey-badge">4</kbd></button>
+            <button class="quicknav-btn" data-target="card-relics" id="quicknav-relics" aria-keyshortcuts="5" style="display: none;"><span class="quicknav-ico" data-icon="gem"></span> <span data-i18n="nav.relics">Relíquias</span><kbd class="hotkey-badge">5</kbd></button>
+            <button class="quicknav-btn" data-target="card-gnose" id="quicknav-gnose" aria-keyshortcuts="6" style="display: none;"><span class="quicknav-ico" data-icon="gnose"></span> <span data-i18n="nav.gnosis">Gnose</span><kbd class="hotkey-badge">6</kbd></button>
           </nav>
 
           <!-- FLOATING ZOOM CONTROLS (BOTTOM RIGHT) -->
           <div class="board-zoom-controls">
-            <button id="btn-zoom-in" class="board-zoom-btn" aria-label="Aproximar Zoom">
+            <button id="btn-zoom-in" class="board-zoom-btn" aria-label="Aproximar Zoom" data-i18n-aria="board.zoomInAria">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
             <span id="board-zoom-level" class="board-zoom-level">100%</span>
-            <button id="btn-zoom-out" class="board-zoom-btn" aria-label="Afastar Zoom">
+            <button id="btn-zoom-out" class="board-zoom-btn" aria-label="Afastar Zoom" data-i18n-aria="board.zoomOutAria">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             </button>
-            <button id="btn-zoom-reset" class="board-zoom-btn btn-reset-center" aria-label="Centralizar na Esfera">
+            <button id="btn-zoom-reset" class="board-zoom-btn btn-reset-center" aria-label="Centralizar na Esfera" data-i18n-aria="board.centerAria">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="3"></circle></svg>
             </button>
-            <button id="btn-layout-reset" class="board-zoom-btn" aria-label="Restaurar Disposição dos Painéis" title="Restaurar disposição dos painéis">
+            <button id="btn-layout-reset" class="board-zoom-btn" aria-label="Restaurar Disposição dos Painéis" title="Restaurar disposição dos painéis" data-i18n-aria="board.resetLayoutAria" data-i18n-title="board.resetLayoutTitle">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg>
             </button>
           </div>
@@ -503,28 +514,28 @@
         <div class="spotlight-balloon-header">
           <div class="spotlight-balloon-badge-group">
             <span class="spotlight-balloon-icon" id="spotlight-balloon-icon" data-icon="orb"></span>
-            <span class="spotlight-balloon-badge" id="spotlight-balloon-badge">ETAPA 1/2 • O DESPERTAR</span>
+            <span class="spotlight-balloon-badge" id="spotlight-balloon-badge" data-i18n="tour.initialBadge">ETAPA 1/2 • O DESPERTAR</span>
           </div>
-          <button id="spotlight-balloon-skip" class="spotlight-balloon-skip">Pular</button>
+          <button id="spotlight-balloon-skip" class="spotlight-balloon-skip" data-i18n="tour.skip">Pular</button>
         </div>
 
         <div class="spotlight-balloon-body">
-          <h3 class="spotlight-balloon-title" id="spotlight-balloon-title">Clique na Esfera</h3>
-          <p class="spotlight-balloon-desc" id="spotlight-balloon-desc">
+          <h3 class="spotlight-balloon-title" id="spotlight-balloon-title" data-i18n="tour.initialTitle">Clique na Esfera</h3>
+          <p class="spotlight-balloon-desc" id="spotlight-balloon-desc" data-i18n="tour.initialDesc">
             Você é a Esfera, selada há eras. Cada clique seu arranca Fé das mentes mortais.
           </p>
 
           <div class="spotlight-balloon-tracker" id="spotlight-balloon-tracker">
             <div class="spotlight-tracker-header">
-              <span class="spotlight-tracker-meta" id="spotlight-tracker-meta">Meta inicial: 20 Fé</span>
-              <span class="spotlight-tracker-val" id="spotlight-tracker-val">0 / 20 Fé</span>
+              <span class="spotlight-tracker-meta" id="spotlight-tracker-meta" data-i18n="tour.initialTrackerMeta">Meta inicial: 20 Fé</span>
+              <span class="spotlight-tracker-val" id="spotlight-tracker-val" data-i18n="tour.initialTrackerVal">0 / 20 Fé</span>
             </div>
             <div class="spotlight-tracker-bar-bg">
               <div class="spotlight-tracker-bar-fill" id="spotlight-tracker-bar-fill" style="width: 0%;"></div>
             </div>
           </div>
 
-          <div class="spotlight-balloon-action-tip" id="spotlight-balloon-action-tip">
+          <div class="spotlight-balloon-action-tip" id="spotlight-balloon-action-tip" data-i18n="tour.initialActionTip">
             Clique na Esfera até juntar Fé suficiente.
           </div>
         </div>
@@ -532,21 +543,21 @@
     </div>
 
     <!-- ACHIEVEMENTS MODAL OVERLAY -->
-    <aside id="shortcuts-help" class="shortcuts-help" aria-label="Ajuda de teclado">
+    <aside id="shortcuts-help" class="shortcuts-help" aria-label="Ajuda de teclado" data-i18n-aria="shortcuts.asideAria">
       <button id="shortcuts-help-button" type="button" aria-expanded="false" aria-controls="shortcuts-help-panel">
-        <span data-icon="scroll" aria-hidden="true"></span><span>Atalhos</span>
+        <span data-icon="scroll" aria-hidden="true"></span><span data-i18n="shortcuts.button">Atalhos</span>
       </button>
-      <section id="shortcuts-help-panel" class="shortcuts-help-panel" aria-label="Atalhos de teclado" hidden></section>
+      <section id="shortcuts-help-panel" class="shortcuts-help-panel" aria-label="Atalhos de teclado" data-i18n-aria="shortcuts.panelAria" hidden></section>
     </aside>
 
     <div id="achievements-modal" class="modal-overlay">
       <div class="modal-slide-card achievement-modal-card" style="max-width: 800px;">
         <div class="modal-header">
           <div>
-            <h3 class="modal-title">Grimório de Conquistas</h3>
+            <h3 class="modal-title" data-i18n="achievements.modalTitle">Grimório de Conquistas</h3>
             <div id="achievements-modal-progress" class="setting-desc" style="margin-top: 4px;">0 desbloqueadas</div>
           </div>
-          <button id="close-achievements-btn" class="close-btn-gold" aria-label="Fechar">
+          <button id="close-achievements-btn" class="close-btn-gold" aria-label="Fechar" data-i18n-aria="common.close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -555,16 +566,16 @@
         </div>
 
         <div id="tab-achievements" class="tab-pane active" style="display: block; max-height: 60vh; overflow-y: auto; padding-right: 4px;">
-          <p class="achievement-intro">Cada selo registra um feito eterno. Selecione uma conquista para conhecer sua recompensa.</p>
-          <progress id="achievement-completion" value="0" max="20" aria-label="Total de conquistas desbloqueadas"></progress>
+          <p class="achievement-intro" data-i18n="achievements.intro">Cada selo registra um feito eterno. Selecione uma conquista para conhecer sua recompensa.</p>
+          <progress id="achievement-completion" value="0" max="20" aria-label="Total de conquistas desbloqueadas" data-i18n-aria="achievements.progressAria"></progress>
           <div class="achievement-collection">
             <div id="achievements-list"></div>
-            <aside id="achievement-detail" class="achievement-detail" aria-label="Detalhes da conquista"></aside>
+            <aside id="achievement-detail" class="achievement-detail" aria-label="Detalhes da conquista" data-i18n-aria="achievements.detailAria"></aside>
           </div>
         </div>
 
         <div style="display: flex; justify-content: flex-end; margin-top: 20px;">
-          <button id="close-achievements-footer-btn" class="btn-slide-play" style="padding: 10px 24px; font-size: 15px;">
+          <button id="close-achievements-footer-btn" class="btn-slide-play" style="padding: 10px 24px; font-size: 15px;" data-i18n="common.closeCaps">
             FECHAR
           </button>
         </div>
@@ -574,44 +585,44 @@
     <!-- CULT STATUS DIALOG -->
     <dialog id="cult-status-modal" class="cult-dialog cult-status-dialog" aria-labelledby="cult-status-title">
       <div class="modal-header">
-        <h2 id="cult-status-title" class="modal-title">Status do Culto</h2>
-        <button id="close-cult-status-btn" type="button" class="close-btn-gold" aria-label="Fechar Status do Culto">&times;</button>
+        <h2 id="cult-status-title" class="modal-title" data-i18n="stats.title">Status do Culto</h2>
+        <button id="close-cult-status-btn" type="button" class="close-btn-gold" aria-label="Fechar Status do Culto" data-i18n-aria="stats.closeAria">&times;</button>
       </div>
         <div class="stats-panel-content cult-status-stats">
-          <div class="stat-box" title="Tempo corrido desde o início registrado, incluindo períodos fora do jogo.">
-            <span class="stat-label">TEMPO TOTAL DE JOGO</span>
+          <div class="stat-box" title="Tempo corrido desde o início registrado, incluindo períodos fora do jogo." data-i18n-title="stats.playTimeTitle">
+            <span class="stat-label" data-i18n="stats.playTimeLabel">TEMPO TOTAL DE JOGO</span>
             <span id="stat-total-play-time" class="stat-val">00h 00m 00s</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">FÉ TOTAL ACUMULADA</span>
+            <span class="stat-label" data-i18n="stats.totalFaithLabel">FÉ TOTAL ACUMULADA</span>
             <span id="stat-total-faith" class="stat-val">1</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">FÉ POR CLIQUE</span>
+            <span class="stat-label" data-i18n="stats.clickFaithLabel">FÉ POR CLIQUE</span>
             <span id="stat-click-faith" class="stat-val">+1</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">FÉ POR SEGUNDO</span>
+            <span class="stat-label" data-i18n="stats.passiveFaithLabel">FÉ POR SEGUNDO</span>
             <span id="stat-passive-faith" class="stat-val">+0 Fé/s</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">FERVOR ACUMULADO</span>
+            <span class="stat-label" data-i18n="stats.fervorAccumLabel">FERVOR ACUMULADO</span>
             <span id="stat-fervor-accum" class="stat-val">0</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">PRODUÇÃO DE FERVOR</span>
+            <span class="stat-label" data-i18n="stats.fervorRateLabel">PRODUÇÃO DE FERVOR</span>
             <span id="stat-fervor-rate" class="stat-val">+0 Fervor/s</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">TOTAL DE FIÉIS</span>
+            <span class="stat-label" data-i18n="stats.totalFollowersLabel">TOTAL DE FIÉIS</span>
             <span id="stat-total-followers" class="stat-val">0</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">CLIQUES NA ESFERA</span>
+            <span class="stat-label" data-i18n="stats.totalClicksLabel">CLIQUES NA ESFERA</span>
             <span id="stat-total-clicks" class="stat-val">0</span>
           </div>
           <div class="stat-box">
-            <span class="stat-label">CONQUISTAS DESBLOQUEADAS</span>
+            <span class="stat-label" data-i18n="stats.achievementsCountLabel">CONQUISTAS DESBLOQUEADAS</span>
             <span id="stat-achievements-count" class="stat-val">0 / 20</span>
           </div>
         </div>
@@ -621,8 +632,8 @@
     <div id="settings-modal" class="modal-overlay">
       <div class="modal-slide-card">
         <div class="modal-header">
-          <h3 class="modal-title">Configurações do Culto</h3>
-          <button id="close-settings-btn" class="close-btn-gold" aria-label="Fechar">
+          <h3 class="modal-title" data-i18n="settings.modalTitle">Configurações do Culto</h3>
+          <button id="close-settings-btn" class="close-btn-gold" aria-label="Fechar" data-i18n-aria="common.close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -631,61 +642,77 @@
         </div>
 
 
+        <section class="settings-section" aria-labelledby="settings-heading-language">
+          <div id="settings-heading-language" class="settings-section-subtitle" data-i18n="settings.language.name">Idioma</div>
+          <div class="settings-group">
+            <div class="setting-item">
+              <div>
+                <div class="setting-name" data-i18n="settings.language.name">Idioma</div>
+                <div class="setting-desc" data-i18n="settings.language.desc">Define o idioma da interface e dos textos do culto.</div>
+              </div>
+              <div class="fps-segmented-control" role="group" aria-label="Idioma" data-i18n-aria="settings.language.aria">
+                <button type="button" id="locale-mode-pt" class="btn-fps-option active" data-locale="pt-BR" aria-pressed="true" data-i18n="settings.language.pt">Português (BR)</button>
+                <button type="button" id="locale-mode-en" class="btn-fps-option" data-locale="en" aria-pressed="false" data-i18n="settings.language.en">English</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section class="settings-section" aria-labelledby="settings-heading-audio">
-          <div id="settings-heading-audio" class="settings-section-subtitle">Áudio &amp; Resposta Tátil</div>
+          <div id="settings-heading-audio" class="settings-section-subtitle" data-i18n="settings.audio.heading">Áudio &amp; Resposta Tátil</div>
           <div class="settings-group">
             <div class="setting-item audio-setting">
               <div>
-                <div class="setting-name">Volume Geral</div>
-                <div class="setting-desc">Música e efeitos do culto</div>
+                <div class="setting-name" data-i18n="settings.audio.masterName">Volume Geral</div>
+                <div class="setting-desc" data-i18n="settings.audio.masterDesc">Música e efeitos do culto</div>
               </div>
               <div class="audio-setting-controls">
-                <button type="button" id="audio-toggle" class="audio-toggle" aria-label="Silenciar volume geral" aria-pressed="true">
+                <button type="button" id="audio-toggle" class="audio-toggle" aria-label="Silenciar volume geral" data-i18n-aria="settings.audio.masterMuteAria" aria-pressed="true">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
                     <path class="audio-muted-slash" d="m3 3 18 18"/>
                   </svg>
                 </button>
-                <input type="range" id="volume-slider" aria-label="Volume Geral" min="0" max="100" value="70">
+                <input type="range" id="volume-slider" aria-label="Volume Geral" data-i18n-aria="settings.audio.masterName" min="0" max="100" value="70">
               </div>
             </div>
 
             <div class="setting-item audio-setting">
               <div>
-                <div class="setting-name">Volume da Música</div>
-                <div class="setting-desc">Trilha do santuário e dos combates</div>
+                <div class="setting-name" data-i18n="settings.audio.musicName">Volume da Música</div>
+                <div class="setting-desc" data-i18n="settings.audio.musicDesc">Trilha do santuário e dos combates</div>
               </div>
               <div class="audio-setting-controls">
-                <button type="button" id="music-toggle" class="audio-toggle" aria-label="Silenciar volume da música" aria-pressed="true">
+                <button type="button" id="music-toggle" class="audio-toggle" aria-label="Silenciar volume da música" data-i18n-aria="settings.audio.musicMuteAria" aria-pressed="true">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M9 18V5l12-2v13M9 9l12-2"/><ellipse cx="6" cy="18" rx="3" ry="3"/><ellipse cx="18" cy="16" rx="3" ry="3"/>
                     <path class="audio-muted-slash" d="m3 3 18 18"/>
                   </svg>
                 </button>
-                <input type="range" id="music-volume-slider" aria-label="Volume da Música" min="0" max="100" value="100">
+                <input type="range" id="music-volume-slider" aria-label="Volume da Música" data-i18n-aria="settings.audio.musicName" min="0" max="100" value="100">
               </div>
             </div>
 
             <div class="setting-item audio-setting">
               <div>
-                <div class="setting-name">Volume dos Efeitos</div>
-                <div class="setting-desc">Sons de rituais e cliques</div>
+                <div class="setting-name" data-i18n="settings.audio.sfxName">Volume dos Efeitos</div>
+                <div class="setting-desc" data-i18n="settings.audio.sfxDesc">Sons de rituais e cliques</div>
               </div>
               <div class="audio-setting-controls">
-                <button type="button" id="sfx-toggle" class="audio-toggle" aria-label="Silenciar volume dos efeitos" aria-pressed="true">
+                <button type="button" id="sfx-toggle" class="audio-toggle" aria-label="Silenciar volume dos efeitos" data-i18n-aria="settings.audio.sfxMuteAria" aria-pressed="true">
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="m13 2-9 12h7l-1 8 10-13h-7z"/>
                     <path class="audio-muted-slash" d="m3 3 18 18"/>
                   </svg>
                 </button>
-                <input type="range" id="sfx-volume-slider" aria-label="Volume dos Efeitos" min="0" max="100" value="100">
+                <input type="range" id="sfx-volume-slider" aria-label="Volume dos Efeitos" data-i18n-aria="settings.audio.sfxName" min="0" max="100" value="100">
               </div>
             </div>
 
             <div class="setting-item">
               <div>
-                <div class="setting-name">Vibração Háptica</div>
-                <div class="setting-desc">Feedback tátil nos toques e rituais (Mobile)</div>
+                <div class="setting-name" data-i18n="settings.audio.hapticsName">Vibração Háptica</div>
+                <div class="setting-desc" data-i18n="settings.audio.hapticsDesc">Feedback tátil nos toques e rituais (Mobile)</div>
               </div>
               <input type="checkbox" id="haptics-toggle" style="accent-color: var(--gold-accent);" checked>
             </div>
@@ -693,14 +720,14 @@
         </section>
 
         <section class="settings-section" aria-labelledby="settings-heading-video">
-          <div id="settings-heading-video" class="settings-section-subtitle">Desempenho &amp; Vídeo</div>
+          <div id="settings-heading-video" class="settings-section-subtitle" data-i18n="settings.video.heading">Desempenho &amp; Vídeo</div>
           <div class="settings-group">
             <div class="setting-item">
               <div>
-                <div class="setting-name">Taxa de Quadros</div>
-                <div class="setting-desc">Padrão em 30 FPS para menor consumo; 60 FPS deixa as animações mais fluidas.</div>
+                <div class="setting-name" data-i18n="settings.video.fpsName">Taxa de Quadros</div>
+                <div class="setting-desc" data-i18n="settings.video.fpsDesc">Padrão em 30 FPS para menor consumo; 60 FPS deixa as animações mais fluidas.</div>
               </div>
-              <div class="fps-segmented-control" role="group" aria-label="Taxa de quadros">
+              <div class="fps-segmented-control" role="group" aria-label="Taxa de quadros" data-i18n-aria="settings.video.fpsAria">
                 <button type="button" id="fps-mode-30" class="btn-fps-option active" data-fps="30" aria-pressed="true">30 FPS</button>
                 <button type="button" id="fps-mode-60" class="btn-fps-option" data-fps="60" aria-pressed="false">60 FPS</button>
               </div>
@@ -709,33 +736,33 @@
         </section>
 
         <section class="settings-section" aria-labelledby="settings-heading-interface">
-          <div id="settings-heading-interface" class="settings-section-subtitle">Interface &amp; Orientações</div>
+          <div id="settings-heading-interface" class="settings-section-subtitle" data-i18n="settings.interface.heading">Interface &amp; Orientações</div>
           <div class="settings-group">
             <label class="setting-item" for="hide-guidance-toggle">
               <div>
-                <div class="setting-name">Ocultar dicas e tutoriais</div>
-                <div class="setting-desc">Esconder tutoriais e orientações iniciais. Dicas dos recursos e fórmulas Nerds continuam disponíveis. Desmarque para reiniciar as orientações.</div>
+                <div class="setting-name" data-i18n="settings.interface.hideGuidanceName">Ocultar dicas e tutoriais</div>
+                <div class="setting-desc" data-i18n="settings.interface.hideGuidanceDesc">Esconder tutoriais e orientações iniciais. Dicas dos recursos e fórmulas Nerds continuam disponíveis. Desmarque para reiniciar as orientações.</div>
               </div>
               <input type="checkbox" id="hide-guidance-toggle" />
             </label>
             <div class="setting-item">
               <div>
-                <div class="setting-name">Rever tutoriais</div>
-                <div class="setting-desc">Reiniciar as orientações sem alterar seu progresso.</div>
+                <div class="setting-name" data-i18n="settings.interface.replayName">Rever tutoriais</div>
+                <div class="setting-desc" data-i18n="settings.interface.replayDesc">Reiniciar as orientações sem alterar seu progresso.</div>
               </div>
-              <button type="button" id="btn-replay-tutorials" class="btn-setting-action">Rever</button>
+              <button type="button" id="btn-replay-tutorials" class="btn-setting-action" data-i18n="settings.interface.replayBtn">Rever</button>
             </div>
             <label class="setting-item" for="show-hotkeys-toggle">
               <div>
-                <div class="setting-name">Exibir atalhos nos botões</div>
-                <div class="setting-desc">Mostrar as teclas de atalho (1–6 e ações) diretamente nos botões e na barra inferior.</div>
+                <div class="setting-name" data-i18n="settings.interface.hotkeysName">Exibir atalhos nos botões</div>
+                <div class="setting-desc" data-i18n="settings.interface.hotkeysDesc">Mostrar as teclas de atalho (1–6 e ações) diretamente nos botões e na barra inferior.</div>
               </div>
               <input type="checkbox" id="show-hotkeys-toggle" checked />
             </label>
             <label class="setting-item" for="nerds-toggle">
               <div>
-                <div class="setting-name">Nerds</div>
-                <div class="setting-desc">Mostrar fórmulas de custo e bônus ao passar o mouse sobre compras e melhorias.</div>
+                <div class="setting-name" data-i18n="settings.interface.nerdsName">Nerds</div>
+                <div class="setting-desc" data-i18n="settings.interface.nerdsDesc">Mostrar fórmulas de custo e bônus ao passar o mouse sobre compras e melhorias.</div>
               </div>
               <input type="checkbox" id="nerds-toggle" />
             </label>
@@ -743,54 +770,54 @@
         </section>
 
         <section class="settings-section" aria-labelledby="settings-heading-save">
-          <div id="settings-heading-save" class="settings-section-subtitle">Progresso &amp; Salvamento</div>
+          <div id="settings-heading-save" class="settings-section-subtitle" data-i18n="settings.save.heading">Progresso &amp; Salvamento</div>
           <div class="settings-group">
             <div class="setting-item">
               <div>
-                <div class="setting-name">Progresso do Culto</div>
-                <div id="save-status-text" class="setting-desc">Auto-salvamento ativo a cada 20s</div>
+                <div class="setting-name" data-i18n="settings.save.progressName">Progresso do Culto</div>
+                <div id="save-status-text" class="setting-desc" data-i18n="settings.save.initialStatus">Auto-salvamento ativo a cada 20s</div>
               </div>
               <div style="display: flex; gap: 8px;">
-                <button id="btn-manual-save" class="btn-setting-action">Salvar Agora</button>
+                <button id="btn-manual-save" class="btn-setting-action" data-i18n="settings.save.saveNow">Salvar Agora</button>
               </div>
             </div>
 
             <div class="setting-item">
               <div>
-                <div class="setting-name">Backup &amp; Transferência</div>
-                <div class="setting-desc">Exporte ou importe sua chave de progresso</div>
+                <div class="setting-name" data-i18n="settings.save.backupName">Backup &amp; Transferência</div>
+                <div class="setting-desc" data-i18n="settings.save.backupDesc">Exporte ou importe sua chave de progresso</div>
               </div>
               <div style="display: flex; gap: 8px;">
-                <button id="btn-export-save" class="btn-setting-action">Exportar</button>
-                <button id="btn-import-save" class="btn-setting-action">Importar</button>
+                <button id="btn-export-save" class="btn-setting-action" data-i18n="settings.save.export">Exportar</button>
+                <button id="btn-import-save" class="btn-setting-action" data-i18n="settings.save.import">Importar</button>
               </div>
             </div>
 
             <div class="setting-item setting-danger">
               <div>
-                <div class="setting-name">Reiniciar Culto</div>
-                <div class="setting-desc">Apaga todo o progresso e recomeça do zero</div>
+                <div class="setting-name" data-i18n="settings.save.resetName">Reiniciar Culto</div>
+                <div class="setting-desc" data-i18n="settings.save.resetDesc">Apaga todo o progresso e recomeça do zero</div>
               </div>
-              <button id="btn-reset-save" class="btn-setting-danger">Reiniciar</button>
+              <button id="btn-reset-save" class="btn-setting-danger" data-i18n="settings.save.resetBtn">Reiniciar</button>
             </div>
           </div>
         </section>
 
         <section class="settings-section" aria-labelledby="settings-heading-system">
-          <div id="settings-heading-system" class="settings-section-subtitle">Sistema &amp; Histórico</div>
+          <div id="settings-heading-system" class="settings-section-subtitle" data-i18n="settings.system.heading">Sistema &amp; Histórico</div>
           <div class="settings-group">
             <div class="setting-item">
               <div>
                 <div class="setting-name" id="game-version"></div>
-                <div class="setting-desc">Acompanhe as novidades e o histórico do jogo.</div>
+                <div class="setting-desc" data-i18n="settings.system.changelogDesc">Acompanhe as novidades e o histórico do jogo.</div>
               </div>
-              <button id="btn-show-changelog" class="btn-setting-action">Ver novidades</button>
+              <button id="btn-show-changelog" class="btn-setting-action" data-i18n="settings.system.changelogBtn">Ver novidades</button>
             </div>
           </div>
         </section>
 
         <div class="settings-modal-footer">
-          <button id="close-settings-footer-btn" class="btn-slide-play" style="padding: 10px 24px; font-size: 15px;">
+          <button id="close-settings-footer-btn" class="btn-slide-play" style="padding: 10px 24px; font-size: 15px;" data-i18n="common.closeCaps">
             FECHAR
           </button>
         </div>
@@ -801,8 +828,8 @@
     <div id="save-data-modal" class="modal-overlay">
       <div class="modal-slide-card" style="max-width: 500px;">
         <div class="modal-header">
-          <h3 id="save-data-modal-title" class="modal-title">Exportar Progresso</h3>
-          <button id="close-save-data-btn" class="close-btn-gold" aria-label="Fechar">
+          <h3 id="save-data-modal-title" class="modal-title" data-i18n="saveModal.export.title">Exportar Progresso</h3>
+          <button id="close-save-data-btn" class="close-btn-gold" aria-label="Fechar" data-i18n-aria="common.close">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"></line>
               <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -810,12 +837,12 @@
           </button>
         </div>
         <p id="save-data-modal-desc" class="setting-desc"
-          style="margin-bottom: 12px; font-size: 12px; line-height: 1.4;">Copie o código abaixo para guardar seu
+          style="margin-bottom: 12px; font-size: 12px; line-height: 1.4;" data-i18n="saveModal.export.desc">Copie o código abaixo para guardar seu
           progresso ou transferir para outro navegador:</p>
         <textarea id="save-data-textarea" class="save-data-textarea" rows="5" spellcheck="false"></textarea>
         <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px;">
           <button id="btn-save-data-action" class="btn-slide-play"
-            style="padding: 9px 20px; font-size: 14px;">Copiar</button>
+            style="padding: 9px 20px; font-size: 14px;" data-i18n="saveModal.export.initialAction">Copiar</button>
         </div>
       </div>
     </div>

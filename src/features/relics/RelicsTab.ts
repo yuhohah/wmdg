@@ -1,6 +1,6 @@
 import { getRelicUpgradeBulkCost } from '../../systems/relicCosts.js';
 import { RELIC_SHORTCUTS } from '../../ui/GameplayShortcuts.js';
-import { ETERNAL_RELIC_COST_GROWTH, ETERNAL_RELIC_FIXED_LEVELS } from '../../config/relics.js';
+import { ETERNAL_RELIC_COST_GROWTH, ETERNAL_RELIC_FIXED_LEVELS, getRelicName } from '../../config/relics.js';
 import { setHudSectionVisibility, setText } from '../../ui/dom.js';
 import { AutomationToggle } from '../../ui/AutomationToggle.js';
 import { GameStateManager } from '../../core/GameState.js';
@@ -8,6 +8,7 @@ import { AudioManager } from '../../systems/audio.js';
 import { RelicUpgrade } from '../../types.js';
 import { DISPLAY_CONFIG } from '../../config/display.js';
 import { formatNumber } from '../../systems/calculations.js';
+import { getLocale, t } from '../../i18n/index.js';
 
 export interface RelicsTabOptions {
   gameState: GameStateManager;
@@ -76,7 +77,7 @@ export class RelicsTab {
 
   private relicEffectText(relic: RelicUpgrade, maxLevel: number): string {
     return relic.id === 'relic_ark'
-      ? `Fragmentos multiplicam Fé/s • Atualmente x${formatNumber(this.options.gameState.getArkFaithMultiplier())}`
+      ? t('core.relics.relic_ark.effect', { mult: formatNumber(this.options.gameState.getArkFaithMultiplier()) })
       : relic.effectText(relic.level, undefined, maxLevel);
   }
 
@@ -104,7 +105,7 @@ export class RelicsTab {
       this.options.spawnFloatingText(
         window.innerWidth / 2,
         window.innerHeight / 2,
-        `+${formatNumber(result.gained)} FRAGMENTOS!`
+        t('core.relics.floatingTransmute', { amount: formatNumber(result.gained) })
       );
       this.updateUI();
       this.renderList();
@@ -127,7 +128,7 @@ export class RelicsTab {
   private finiteRelicsSummaryEl: HTMLElement | null = null;
 
   private computeStructureKey(foldFiniteRelics: boolean): string {
-    let key = `${DISPLAY_CONFIG.showEmojisAndSymbols ? 1 : 0}:${foldFiniteRelics ? 1 : 0}`;
+    let key = `${getLocale()}:${DISPLAY_CONFIG.showEmojisAndSymbols ? 1 : 0}:${foldFiniteRelics ? 1 : 0}`;
     const relics = this.options.gameState.relicUpgrades;
     for (let i = 0; i < relics.length; i++) {
       const r = relics[i];
@@ -138,7 +139,7 @@ export class RelicsTab {
   }
 
   private formatFiniteRelicsSummary(maxedCount: number, totalCount: number): string {
-    return `Relíquias com limite (${maxedCount}/${totalCount} no máximo)`;
+    return t('core.relics.finiteSummary', { maxed: maxedCount, total: totalCount });
   }
 
   public renderList(): void {
@@ -202,29 +203,40 @@ export class RelicsTab {
 
       const promptHtml = isMax
         ? `<div class="card-click-prompt">
-             <span class="card-status-badge maxed-badge">NÍVEL MÁXIMO</span>
+             <span class="card-status-badge maxed-badge">${t('core.relics.maxLevelBadge')}</span>
            </div>`
         : `<div class="card-click-prompt">
              <span class="card-click-hint relic-hint">${this.purchaseHint(count, bulkEnabled)}</span>
            </div>`;
 
+      const eternalNoteHtml = isFinite
+        ? ''
+        : `<div>${t('core.relics.eternalCostNote', {
+            pct: Math.round((ETERNAL_RELIC_COST_GROWTH - 1) * 100),
+            threshold: ETERNAL_RELIC_FIXED_LEVELS,
+          })}</div>`;
+
+      const costText = isMax
+        ? t('core.relics.completed')
+        : t('core.common.fragmentsCost', { amount: Number.isFinite(cost) ? formatNumber(cost) : '∞' });
+
       card.innerHTML = `
         <div class="card-header-row">
           <div class="card-title-group">
             ${symbolHtml}
-            <span class="card-name">${relic.name}</span>
+            <span class="card-name">${getRelicName(relic.id)}</span>
             ${hotkeyHtml}
           </div>
           <span class="relic-level-badge ${isMax ? 'maxed' : ''}">(${formatNumber(relic.level)}/${isFinite ? maxLevel : '∞'})</span>
         </div>
         <div class="card-desc">
           <div class="relic-benefit-text">${effectDesc}</div>
-          ${isFinite ? '' : `<div>Custo +${Math.round((ETERNAL_RELIC_COST_GROWTH - 1) * 100)}% por nível após o ${ETERNAL_RELIC_FIXED_LEVELS}º.</div>`}
+          ${eternalNoteHtml}
         </div>
         <div class="card-footer-row">
           <div class="relic-cost-tag">
-            <span>CUSTO:</span>
-            <span>${isMax ? 'CONCLUÍDO' : `${Number.isFinite(cost) ? formatNumber(cost) : '∞'} Fragmentos`}</span>
+            <span>${t('core.common.costLabel')}</span>
+            <span>${costText}</span>
           </div>
           ${promptHtml}
         </div>
@@ -303,7 +315,7 @@ export class RelicsTab {
       if (refs.badgeEl && refs.badgeEl.classList.contains('maxed') !== isMax) {
         refs.badgeEl.classList.toggle('maxed', isMax);
       }
-      setText(refs.promptSpanEl, isMax ? 'NÍVEL MÁXIMO' : this.purchaseHint(count, bulkEnabled));
+      setText(refs.promptSpanEl, isMax ? t('core.relics.maxLevelBadge') : this.purchaseHint(count, bulkEnabled));
       const promptClass = isMax ? 'card-status-badge maxed-badge' : 'card-click-hint relic-hint';
       if (refs.promptSpanEl && refs.promptSpanEl.className !== promptClass) {
         refs.promptSpanEl.className = promptClass;
@@ -311,7 +323,12 @@ export class RelicsTab {
       if (card.classList.contains('maxed') !== isMax) {
         card.classList.toggle('maxed', isMax);
       }
-      setText(refs.costSpanEl, isMax ? 'CONCLUÍDO' : `${Number.isFinite(cost) ? formatNumber(cost) : '∞'} Fragmentos`);
+      setText(
+        refs.costSpanEl,
+        isMax
+          ? t('core.relics.completed')
+          : t('core.common.fragmentsCost', { amount: Number.isFinite(cost) ? formatNumber(cost) : '∞' })
+      );
       const shouldBeUnaffordable = !isMax && !canAfford;
       if (card.classList.contains('unaffordable') !== shouldBeUnaffordable) {
         card.classList.toggle('unaffordable', shouldBeUnaffordable);
@@ -336,7 +353,9 @@ export class RelicsTab {
   }
 
   private purchaseHint(count: number, bulkEnabled = this.isBulkEnabled()): string {
-    return bulkEnabled ? `RESTAURAR MÁXIMO (${formatNumber(count)})` : 'CLIQUE PARA RESTAURAR';
+    return bulkEnabled
+      ? t('core.relics.restoreMax', { count: formatNumber(count) })
+      : t('core.relics.restoreOne');
   }
 
   public setHudVisibility(unlocked: boolean): void {

@@ -1,6 +1,12 @@
 import { achievementIcon } from '../features/achievements/achievementIcons.js';
+import {
+  getAchievementBuffText,
+  getAchievementDesc,
+  getAchievementName,
+} from '../config/achievements.js';
 import type { Achievement } from '../types.js';
 import { DISPLAY_CONFIG } from '../config/display.js';
+import { t } from '../i18n/index.js';
 import { icon as renderIcon, iconOrText } from '../ui/icons.js';
 
 /** Long enough to read the text: about 45 ms per character, between 4 and 8 seconds. */
@@ -33,25 +39,25 @@ export class NotificationManager {
 
   private getCustomFallbackIcon(title: string, badge: string): string {
     const combined = `${title} ${badge}`.toUpperCase();
-    if (combined.includes('MILAGRE') || combined.includes('CLIQUE')) return 'bolt';
-    if (combined.includes('CONQUISTA')) return 'laurel';
-    if (combined.includes('INCARNA') || combined.includes('ASCENSÃO') || combined.includes('EVOLUÇÃO')) return 'crown';
-    if (combined.includes('FERVOR') || combined.includes('CHAMA')) return 'fervor';
-    if (combined.includes('RELÍQUIA') || combined.includes('TRANSMUTAÇÃO')) return 'gem';
-    if (combined.includes('SALV') || combined.includes('REGISTRO')) return 'codex';
+    if (combined.includes('MILAGRE') || combined.includes('CLIQUE') || combined.includes('MIRACLE') || combined.includes('CLICK')) return 'bolt';
+    if (combined.includes('CONQUISTA') || combined.includes('ACHIEVEMENT')) return 'laurel';
+    if (combined.includes('INCARNA') || combined.includes('ASCENSÃO') || combined.includes('EVOLUÇÃO') || combined.includes('ASCENSION') || combined.includes('EVOLUTION')) return 'crown';
+    if (combined.includes('FERVOR') || combined.includes('CHAMA') || combined.includes('FLAME')) return 'fervor';
+    if (combined.includes('RELÍQUIA') || combined.includes('TRANSMUTAÇÃO') || combined.includes('RELIC') || combined.includes('TRANSMUTATION')) return 'gem';
+    if (combined.includes('SALV') || combined.includes('REGISTRO') || combined.includes('SAVE') || combined.includes('RECORD')) return 'codex';
     if (combined.includes('EXPORT') || combined.includes('IMPORT')) return 'scroll';
-    if (combined.includes('ALERTA') || combined.includes('ERRO')) return 'warning';
-    if (combined.includes('DESBLOQUEIO') || combined.includes('MECÂNICA')) return 'unlock';
+    if (combined.includes('ALERTA') || combined.includes('ERRO') || combined.includes('ALERT') || combined.includes('ERROR')) return 'warning';
+    if (combined.includes('DESBLOQUEIO') || combined.includes('MECÂNICA') || combined.includes('UNLOCK') || combined.includes('MECHANIC')) return 'unlock';
     return 'bell';
   }
 
   private getToastVariant(title: string, badge: string): string {
     const combined = `${title} ${badge}`.toUpperCase();
-    if (combined.includes('ALERTA') || combined.includes('ERRO')) return 'ach-popup-toast-alert';
-    if (combined.includes('FERVOR') || combined.includes('CHAMA')) return 'ach-popup-toast-crimson';
-    if (combined.includes('RELÍQUIA') || combined.includes('TRANSMUTAÇÃO')) return 'ach-popup-toast-silver';
-    if (combined.includes('SALV') || combined.includes('REGISTRO') || combined.includes('EXPORT') || combined.includes('IMPORT')) return 'ach-popup-toast-emerald';
-    if (combined.includes('DESBLOQUEIO') || combined.includes('MECÂNICA')) return 'ach-popup-toast-purple';
+    if (combined.includes('ALERTA') || combined.includes('ERRO') || combined.includes('ALERT') || combined.includes('ERROR')) return 'ach-popup-toast-alert';
+    if (combined.includes('FERVOR') || combined.includes('CHAMA') || combined.includes('FLAME')) return 'ach-popup-toast-crimson';
+    if (combined.includes('RELÍQUIA') || combined.includes('TRANSMUTAÇÃO') || combined.includes('RELIC') || combined.includes('TRANSMUTATION')) return 'ach-popup-toast-silver';
+    if (combined.includes('SALV') || combined.includes('REGISTRO') || combined.includes('EXPORT') || combined.includes('IMPORT') || combined.includes('SAVE') || combined.includes('RECORD')) return 'ach-popup-toast-emerald';
+    if (combined.includes('DESBLOQUEIO') || combined.includes('MECÂNICA') || combined.includes('UNLOCK') || combined.includes('MECHANIC')) return 'ach-popup-toast-purple';
     return 'ach-popup-toast-gold';
   }
 
@@ -60,33 +66,38 @@ export class NotificationManager {
     if (this.shownNotificationKeys.has(key)) return;
     this.shownNotificationKeys.add(key);
 
+    const name = getAchievementName(ach);
+    const desc = getAchievementDesc(ach);
+    const buffText = getAchievementBuffText(ach);
+
     const popup = document.createElement('div');
     popup.className = 'ach-popup-toast ach-popup-toast-achievement ach-popup-square';
 
     const iconHtml = `<div class="ach-popup-icon-box">${achievementIcon(ach.id)}</div>`;
 
-    const buffHtml = ach.buffText
+    const buffHtml = buffText
       ? `<div class="ach-popup-buff">
           <span class="ach-popup-buff-icon">${renderIcon('star')}</span>
-          <span class="ach-popup-buff-text">Bônus: ${ach.buffText}</span>
+          <span class="ach-popup-buff-text">${t('notifications.achievementBonus', { bonus: buffText })}</span>
         </div>`
       : '';
 
+    const closeLabel = t('common.close');
     popup.innerHTML = `
       <div class="ach-popup-timer-bar"></div>
       ${iconHtml}
       <div class="ach-popup-content">
         <div class="ach-popup-header-row">
-          <span class="ach-popup-badge">CONQUISTA DESBLOQUEADA</span>
-          <button type="button" class="ach-popup-close" aria-label="Fechar">&times;</button>
+          <span class="ach-popup-badge">${t('notifications.achievementUnlocked')}</span>
+          <button type="button" class="ach-popup-close" aria-label="${closeLabel}">&times;</button>
         </div>
-        <div class="ach-popup-title">${ach.name}</div>
-        <div class="ach-popup-desc">${ach.desc}</div>
+        <div class="ach-popup-title">${name}</div>
+        <div class="ach-popup-desc">${desc}</div>
         ${buffHtml}
       </div>
     `;
 
-    this.bindPopupLifecycle(popup, notificationDurationMs(`${ach.name}${ach.desc}${ach.buffText ?? ''}`), key);
+    this.bindPopupLifecycle(popup, notificationDurationMs(`${name}${desc}${buffText}`), key);
     this.container.appendChild(popup);
   }
 
@@ -94,7 +105,7 @@ export class NotificationManager {
     title: string,
     desc: string,
     icon: string = '',
-    badge: string = 'NOVA MECÂNICA'
+    badge: string = t('notifications.defaultBadge')
   ): void {
     const key = this.getNotificationKey(title, desc, badge);
     if (this.shownNotificationKeys.has(key)) return;
@@ -112,14 +123,15 @@ export class NotificationManager {
       ? `<div class="ach-popup-icon-box"><span class="ach-popup-icon">${iconOrText(finalIcon)}</span></div>`
       : '';
 
+    const closeLabel = t('common.close');
     popup.innerHTML = `
       <div class="ach-popup-timer-bar"></div>
       ${iconHtml}
       <div class="ach-popup-content">
         ${badge ? `<div class="ach-popup-header-row">
           <span class="ach-popup-badge">${badge}</span>
-          <button type="button" class="ach-popup-close" aria-label="Fechar">&times;</button>
-        </div>` : '<button type="button" class="ach-popup-close" aria-label="Fechar">&times;</button>'}
+          <button type="button" class="ach-popup-close" aria-label="${closeLabel}">&times;</button>
+        </div>` : `<button type="button" class="ach-popup-close" aria-label="${closeLabel}">&times;</button>`}
         <div class="ach-popup-title">${title}</div>
         <div class="ach-popup-desc">${desc}</div>
       </div>

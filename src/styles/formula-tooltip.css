@@ -37,6 +37,34 @@
   overflow-wrap: anywhere;
 }
 
+.formula-tooltip-prose-title {
+  margin-bottom: 5px;
+  font: 700 14px/1.25 var(--font-game);
+  letter-spacing: 0.04em;
+  color: var(--gold-light);
+}
+
+.formula-tooltip-prose-desc {
+  margin-bottom: 8px;
+  font: 400 12.5px/1.45 var(--font-ui, sans-serif);
+  color: var(--bone);
+}
+
+.formula-tooltip-prose-lore {
+  margin-bottom: 8px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line-strong);
+  font: italic 400 12px/1.4 var(--font-ui, sans-serif);
+  color: var(--bone-dim);
+}
+
+.formula-tooltip-prose-meta {
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  font: 600 12px/1.35 var(--font-game);
+  color: var(--astral-light, var(--gold-light));
+}
+
 .top-hud-bar .resource-item {
   pointer-events: auto;
   cursor: help;

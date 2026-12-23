@@ -3,6 +3,13 @@ import type { Achievement } from '../../types.js';
 import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { NotificationManager } from '../../systems/notifications.js';
+import {
+  getAchievementBuffText,
+  getAchievementDesc,
+  getAchievementLore,
+  getAchievementName,
+} from '../../config/achievements.js';
+import { getLocale, t } from '../../i18n/index.js';
 
 import { events, GameEvents } from '../../core/EventBus.js';
 
@@ -65,6 +72,21 @@ export class AchievementsTab {
         this.closeModal();
       }
     });
+
+    events.on(GameEvents.LOCALE_CHANGED, () => {
+      this.refreshLocale();
+    });
+  }
+
+  public refreshLocale(): void {
+    this.lastDetailKey = '';
+    this.lastUnlockedSummary = '';
+    if (this.isModalOpen()) {
+      this.renderList();
+      return;
+    }
+    const unlockedCount = this.gameState.achievements.filter((ach) => ach.unlocked).length;
+    this.updateHeaderCount(unlockedCount, this.gameState.achievements.length);
   }
 
   public isModalOpen(): boolean {
@@ -90,11 +112,14 @@ export class AchievementsTab {
   }
 
   private updateHeaderCount(unlockedCount: number, totalCount: number): void {
-    const key = `${unlockedCount}/${totalCount}`;
+    const key = `${getLocale()}|${unlockedCount}/${totalCount}`;
     if (key === this.lastUnlockedSummary) return;
     this.lastUnlockedSummary = key;
     if (this.progressEl) {
-      this.progressEl.textContent = `${unlockedCount} / ${totalCount} conquistas desbloqueadas`;
+      this.progressEl.textContent = t('prog.achTab.unlockedCount', {
+        unlocked: unlockedCount,
+        total: totalCount,
+      });
     }
     const meter = document.getElementById('achievement-completion');
     if (meter instanceof HTMLProgressElement) {
@@ -110,13 +135,13 @@ export class AchievementsTab {
     this.lastDetailKey = '';
     this.lastUnlockedSummary = '';
     const groups = [
-      { prefix: 'ach_click_', name: 'Canalização' },
-      { prefix: 'ach_f_', name: 'Congregação' },
-      { prefix: 'ach_faith_', name: 'Fé acumulada' },
-      { prefix: 'ach_fps_', name: 'Produção' },
-      { prefix: 'ach_gnose_', name: 'Gnose' },
-      { prefix: 'ach_boss_', name: 'Guardiões' },
-      { prefix: 'ach_curse_', name: 'Provação Amaldiçoada' },
+      { prefix: 'ach_click_', name: t('prog.achTab.group.clicks') },
+      { prefix: 'ach_f_', name: t('prog.achTab.group.followers') },
+      { prefix: 'ach_faith_', name: t('prog.achTab.group.faith') },
+      { prefix: 'ach_fps_', name: t('prog.achTab.group.fps') },
+      { prefix: 'ach_gnose_', name: t('prog.achTab.group.gnose') },
+      { prefix: 'ach_boss_', name: t('prog.achTab.group.boss') },
+      { prefix: 'ach_curse_', name: t('prog.achTab.group.curse') },
     ];
     for (const group of groups) {
       const achievements = this.gameState.achievements.filter((ach) => ach.id.startsWith(group.prefix));
@@ -133,7 +158,7 @@ export class AchievementsTab {
         tile.type = 'button';
         tile.className = ach.id.startsWith('ach_curse_') ? 'achievement-tile ach-cursed-tile' : 'achievement-tile';
         tile.id = `ach-card-${ach.id}`;
-        tile.title = `${ach.name} — ${ach.buffText}`;
+        tile.title = `${getAchievementName(ach)} — ${getAchievementBuffText(ach)}`;
         tile.innerHTML = `${achievementIcon(ach.id)}<span class="achievement-rank" aria-hidden="true">${String(index + 1).padStart(2, '0')}</span>`;
         tile.addEventListener('click', () => {
           this.selectedId = ach.id;
@@ -151,6 +176,7 @@ export class AchievementsTab {
 
   public updateRealtime(): void {
     if (!this.isModalOpen()) return;
+    const locale = getLocale();
     let unlockedCount = 0;
     let selected: Achievement | undefined;
     for (const ach of this.gameState.achievements) {
@@ -162,7 +188,10 @@ export class AchievementsTab {
       if (cached.unlocked !== ach.unlocked) {
         cached.unlocked = ach.unlocked;
         cached.tile.classList.toggle('unlocked', ach.unlocked);
-        cached.tile.setAttribute('aria-label', `${ach.name}: ${ach.unlocked ? 'desbloqueada' : 'bloqueada'}`);
+        cached.tile.setAttribute(
+          'aria-label',
+          `${getAchievementName(ach)}: ${t(ach.unlocked ? 'prog.achTab.statusUnlockedShort' : 'prog.achTab.statusLockedShort')}`
+        );
       }
       if (cached.selected !== isSelected) {
         cached.selected = isSelected;
@@ -171,19 +200,29 @@ export class AchievementsTab {
       }
     }
     if (selected && this.detailEl) {
+      const name = getAchievementName(selected);
+      const desc = getAchievementDesc(selected);
+      const buffText = getAchievementBuffText(selected);
+      const lore = getAchievementLore(selected);
+      const progressAria = t('prog.achTab.progressAria');
+
       if (selected.unlocked) {
-        const detailKey = `${selected.id}|1`;
+        const detailKey = `${locale}|${selected.id}|1`;
         if (detailKey !== this.lastDetailKey) {
           this.lastDetailKey = detailKey;
+          const statusLabel = t('prog.achTab.unlockedStatus');
+          const completionLabel = t(
+            selected.buffType === 'none' ? 'prog.achTab.completed' : 'prog.achTab.completedActiveBonus'
+          );
           this.detailEl.innerHTML = `
             <div class="achievement-detail-icon is-unlocked">${achievementIcon(selected.id)}</div>
-            <span class="achievement-status">Conquista desbloqueada</span>
-            <h4>${selected.name}</h4>
-            <p>${selected.desc}</p>
-            <div class="ach-buff-chip">${selected.buffText}</div>
-            <p class="achievement-progress-label">${selected.buffType === 'none' ? 'Concluída' : 'Concluída · bônus ativo'}</p>
-            <div class="ach-progress-container" role="progressbar" aria-label="Progresso da conquista" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"><div class="ach-progress-bar" style="width:100%"></div></div>
-            <p class="achievement-lore">${selected.lore}</p>`;
+            <span class="achievement-status">${statusLabel}</span>
+            <h4>${name}</h4>
+            <p>${desc}</p>
+            <div class="ach-buff-chip">${buffText}</div>
+            <p class="achievement-progress-label">${completionLabel}</p>
+            <div class="ach-progress-container" role="progressbar" aria-label="${progressAria}" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"><div class="ach-progress-bar" style="width:100%"></div></div>
+            <p class="achievement-lore">${lore}</p>`;
         }
       } else {
         const state = this.gameState.getSnapshot();
@@ -191,9 +230,9 @@ export class AchievementsTab {
         const percent = Math.max(0, Math.min(100, progress.percent));
         const pctFloor = Math.floor(percent);
         const pctWidth = percent.toFixed(1);
-        const detailKey = `${selected.id}|0|${pctWidth}|${progress.label}`;
+        const detailKey = `${locale}|${selected.id}|0|${pctWidth}|${progress.label}`;
         if (detailKey !== this.lastDetailKey) {
-          const sameLockedItem = this.lastDetailKey.startsWith(`${selected.id}|0|`);
+          const sameLockedItem = this.lastDetailKey.startsWith(`${locale}|${selected.id}|0|`);
           this.lastDetailKey = detailKey;
           if (sameLockedItem) {
             const labelEl = this.detailEl.querySelector('.achievement-progress-label');
@@ -204,15 +243,16 @@ export class AchievementsTab {
             if (barEl) barEl.style.width = `${percent}%`;
             if (progEl) progEl.setAttribute('aria-valuenow', String(pctFloor));
           } else {
+            const statusLabel = t('prog.achTab.lockedStatus');
             this.detailEl.innerHTML = `
               <div class="achievement-detail-icon">${achievementIcon(selected.id)}</div>
-              <span class="achievement-status">Conquista bloqueada</span>
-              <h4>${selected.name}</h4>
-              <p>${selected.desc}</p>
-              <div class="ach-buff-chip">${selected.buffText}</div>
+              <span class="achievement-status">${statusLabel}</span>
+              <h4>${name}</h4>
+              <p>${desc}</p>
+              <div class="ach-buff-chip">${buffText}</div>
               <p class="achievement-progress-label">${progress.label} · ${pctFloor}%</p>
-              <div class="ach-progress-container" role="progressbar" aria-label="Progresso da conquista" aria-valuenow="${pctFloor}" aria-valuemin="0" aria-valuemax="100"><div class="ach-progress-bar" style="width:${percent}%"></div></div>
-              <p class="achievement-lore">${selected.lore}</p>`;
+              <div class="ach-progress-container" role="progressbar" aria-label="${progressAria}" aria-valuenow="${pctFloor}" aria-valuemin="0" aria-valuemax="100"><div class="ach-progress-bar" style="width:${percent}%"></div></div>
+              <p class="achievement-lore">${lore}</p>`;
           }
         }
       }

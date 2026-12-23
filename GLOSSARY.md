@@ -38,3 +38,9 @@ The highest available balance of Fervor or Fragmentos reached in the current asc
 
 **Ressonância dos nós**
 The permanent production strength granted by every assimilated Gnose node, in addition to its individual effect. It rewards purchases rather than repeated ascensions.
+
+**Provação do Pleroma (Boss Rush)**
+The post-campaign continuous trial unlocked after defeating the Demiurge and completing the Hermetic Tree. The Sphere faces Anúbis, Hades, Odin, Caos Primordial and Demiurgo in uninterrupted succession with persistent Altar Integrity (`+25` healed between stages, capped at `100`), earning a single Herald Enthronement upon victory without risking Guardian Curse stacks on defeat.
+
+**Arauto do Culto (Cult Herald)**
+A single enthroned patron chosen from the five subjugated powers (`Anúbis`, `Hades`, `Odin`, `Caos Primordial` or `Demiurgo`) after clearing the Provação do Pleroma. The active Herald persists across Gnose Ascensions and reshapes the cult's economy until a new Provação victory allows re-enthronement.

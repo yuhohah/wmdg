@@ -1,4 +1,10 @@
-import { INCARNATION_STAGES, IncarnationStage } from '../../config/incarnation.js';
+import {
+  getIncarnationStageLore,
+  getIncarnationStageTitle,
+  INCARNATION_STAGES,
+  IncarnationStage,
+} from '../../config/incarnation.js';
+import { events, GameEvents } from '../../core/EventBus.js';
 import {
   INCARNATION_CHANNEL_FRAME_SEC, INCARNATION_FRAMES, INCARNATION_FRAME_SIZE,
   INCARNATION_IDLE_FRAME_SEC, incarnationStageIndex, incarnationParticleColors,
@@ -32,6 +38,7 @@ export class IncarnationAltar {
 
   private currentStage: number = 1;
   private cancelFrame: (() => void) | null = null;
+  private unsubscribeLocale?: () => void;
   private width: number = 380;
   private height: number = 210;
   private dpr: number = 1;
@@ -62,6 +69,7 @@ export class IncarnationAltar {
       this.setupEvents();
       this.startLoop();
     }
+    this.unsubscribeLocale = events.on(GameEvents.LOCALE_CHANGED, () => this.refreshLocale());
   }
 
   private initCanvas(): void {
@@ -132,14 +140,17 @@ export class IncarnationAltar {
     this.pulsePhase = 1.0;
   }
 
+  public refreshLocale(): void {
+    const stageData: IncarnationStage | undefined = INCARNATION_STAGES.find((s) => s.stage === this.currentStage);
+    if (stageData) {
+      if (this.titleEl) this.titleEl.textContent = getIncarnationStageTitle(this.currentStage);
+      if (this.loreEl) this.loreEl.textContent = `"${getIncarnationStageLore(this.currentStage)}"`;
+    }
+  }
+
   public setStage(stageNumber: number, silent: boolean = false): void {
     this.currentStage = incarnationStageIndex(stageNumber) + 1;
-    const stageData: IncarnationStage | undefined = INCARNATION_STAGES.find((s) => s.stage === this.currentStage);
-
-    if (stageData) {
-      if (this.titleEl) this.titleEl.textContent = stageData.title;
-      if (this.loreEl) this.loreEl.textContent = `"${stageData.lore}"`;
-    }
+    this.refreshLocale();
 
     if (!silent) {
       this.pulsePhase = 1.0;
@@ -343,6 +354,8 @@ export class IncarnationAltar {
   }
 
   public destroy(): void {
+    this.unsubscribeLocale?.();
+    this.unsubscribeLocale = undefined;
     this.cancelFrame?.();
     this.cancelFrame = null;
   }

@@ -29,6 +29,7 @@ import {
 import { SPHERE_FORMS, SphereMotion } from '../sphere/SphereMotion.js';
 import { drawSphere } from '../sphere/SphereRenderer.js';
 import { getVisualFps, VisualFrameClock } from '../../ui/visualTiming.js';
+import { t as translate, type TranslationKey } from '../../i18n/index.js';
 
 export type RitualPhase = 'gathering' | 'invocation' | 'gratitude' | 'vanishing' | 'silence' | 'complete';
 
@@ -82,7 +83,7 @@ export function ritualMoment(seconds: number): {
 
 interface BossRitualSpec {
   bossId: string;
-  name: string;
+  nameKey: TranslationKey;
   ritualAttackIndex: number;
   slot: 'nw' | 'ne' | 'sw' | 'se' | 'demiurge';
   arrivalDelay: number;
@@ -97,7 +98,7 @@ interface BossRitualSpec {
 const BOSS_RITUAL_SPECS: readonly BossRitualSpec[] = [
   {
     bossId: 'boss_tiamat',
-    name: 'Caos Primordial',
+    nameKey: 'finale.ritual.guardian.chaos',
     ritualAttackIndex: 1, // ataque-circulos
     slot: 'nw',
     arrivalDelay: 0.25,
@@ -109,7 +110,7 @@ const BOSS_RITUAL_SPECS: readonly BossRitualSpec[] = [
   },
   {
     bossId: 'boss_odin',
-    name: 'Odin',
+    nameKey: 'finale.ritual.guardian.odin',
     ritualAttackIndex: 1, // ataque-corvo
     slot: 'ne',
     arrivalDelay: 0.45,
@@ -121,7 +122,7 @@ const BOSS_RITUAL_SPECS: readonly BossRitualSpec[] = [
   },
   {
     bossId: 'boss_anubis',
-    name: 'Anúbis',
+    nameKey: 'finale.ritual.guardian.anubis',
     ritualAttackIndex: 1, // ataque-balanca
     slot: 'sw',
     arrivalDelay: 0.0,
@@ -133,7 +134,7 @@ const BOSS_RITUAL_SPECS: readonly BossRitualSpec[] = [
   },
   {
     bossId: 'boss_cronos',
-    name: 'Hades',
+    nameKey: 'finale.ritual.guardian.hades',
     ritualAttackIndex: 1, // ataque-correntes
     slot: 'se',
     arrivalDelay: 0.15,
@@ -145,7 +146,7 @@ const BOSS_RITUAL_SPECS: readonly BossRitualSpec[] = [
   },
   {
     bossId: 'boss_demiurge',
-    name: 'O Demiurgo',
+    nameKey: 'finale.ritual.demiurge',
     ritualAttackIndex: 2, // ataque-ritual (pale silver-violet celestial light + raised staff)
     slot: 'demiurge',
     arrivalDelay: 0.65,
@@ -312,6 +313,11 @@ export class EndingRitual {
     if (this.frame !== undefined) cancelAnimationFrame(this.frame);
     this.canvas.width = this.canvas.height = 1;
     this.sphereCanvas.width = this.sphereCanvas.height = 1;
+  }
+
+  public refreshLocale(): void {
+    if (this.stopped || !this.started) return;
+    this.draw(ritualMoment(this.elapsed));
   }
 
   private tick = (now: number): void => {
@@ -1112,7 +1118,7 @@ export class EndingRitual {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = isDemiurge ? '#ddc99a' : '#c5c6c7';
-      ctx.fillText(isDemiurge ? '✧ O Demiurgo ✧' : spec.name, x, y + 12);
+      ctx.fillText(translate(spec.nameKey), x, y + 12);
     }
 
     ctx.restore();
@@ -1205,7 +1211,7 @@ export class EndingRitual {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#ddc99a';
-      ctx.fillText('☉ Avatar Solar', x, y + 12);
+      ctx.fillText(translate('finale.ritual.solarAvatar'), x, y + 12);
     }
 
     ctx.restore();

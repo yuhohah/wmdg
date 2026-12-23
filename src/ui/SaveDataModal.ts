@@ -1,4 +1,5 @@
 import { NotificationManager } from '../systems/notifications.js';
+import { t } from '../i18n/index.js';
 import { cultDialog } from './CultDialog.js';
 
 export interface SaveDataModalOptions {
@@ -64,15 +65,28 @@ export class SaveDataModal {
     return !!this.modalEl?.classList.contains('open');
   }
 
+  private applyModeLabels(): void {
+    if (this.mode === 'export') {
+      if (this.titleEl) this.titleEl.textContent = t('saveModal.export.title');
+      if (this.descEl) this.descEl.textContent = t('saveModal.export.desc');
+      if (this.actionBtn) this.actionBtn.textContent = t('saveModal.export.action');
+    } else {
+      if (this.titleEl) this.titleEl.textContent = t('saveModal.import.title');
+      if (this.descEl) this.descEl.textContent = t('saveModal.import.desc');
+      if (this.actionBtn) this.actionBtn.textContent = t('saveModal.import.action');
+      if (this.textareaEl) this.textareaEl.placeholder = t('saveModal.import.placeholder');
+    }
+  }
+
+  public refreshLocale(): void {
+    if (this.isOpen()) {
+      this.applyModeLabels();
+    }
+  }
+
   public openExport(): void {
     this.mode = 'export';
-    if (this.titleEl) this.titleEl.textContent = 'Exportar Progresso';
-    if (this.descEl) {
-      this.descEl.textContent = 'Copie o código abaixo para guardar seu progresso ou transferir para outro navegador:';
-    }
-    if (this.actionBtn) {
-      this.actionBtn.textContent = 'Copiar Código';
-    }
+    this.applyModeLabels();
 
     const exportStr = this.options.onExport();
     if (this.textareaEl) {
@@ -87,18 +101,11 @@ export class SaveDataModal {
 
   public openImport(): void {
     this.mode = 'import';
-    if (this.titleEl) this.titleEl.textContent = 'Importar Progresso';
-    if (this.descEl) {
-      this.descEl.textContent = 'Cole abaixo o código de backup gerado pela opção de Exportar:';
-    }
-    if (this.actionBtn) {
-      this.actionBtn.textContent = 'Carregar Save';
-    }
+    this.applyModeLabels();
 
     if (this.textareaEl) {
       this.textareaEl.value = '';
       this.textareaEl.readOnly = false;
-      this.textareaEl.placeholder = 'Cole o código Base64 do save aqui...';
       this.textareaEl.focus();
     }
 
@@ -116,10 +123,10 @@ export class SaveDataModal {
 
       const notifySuccess = () => {
         this.options.notifications.showCustomPopup(
-          'Save Copiado',
-          'Chave de backup copiada com sucesso para a área de transferência.',
+          t('saveModal.export.successTitle'),
+          t('saveModal.export.successDesc'),
           '',
-          'EXPORTAÇÃO'
+          t('notifications.badge.export')
         );
         this.close();
       };
@@ -138,21 +145,21 @@ export class SaveDataModal {
     } else {
       const raw = this.textareaEl?.value || '';
       if (!raw.trim()) {
-        await cultDialog('Registro vazio', 'Por favor, cole um código de save válido.');
+        await cultDialog(t('saveModal.import.emptyTitle'), t('saveModal.import.emptyDesc'));
         return;
       }
 
       const success = await this.options.onImport(raw.trim());
       if (success) {
         this.options.notifications.showCustomPopup(
-          'Progresso Restaurado',
-          'Seu culto foi restabelecido a partir do backup.',
+          t('saveModal.import.successTitle'),
+          t('saveModal.import.successDesc'),
           '',
-          'IMPORTAÇÃO'
+          t('notifications.badge.import')
         );
         this.close();
       } else if (success === false) {
-        await cultDialog('Registro inválido', 'Código de save inválido, adulterado ou incompatível.');
+        await cultDialog(t('saveModal.import.invalidTitle'), t('saveModal.import.invalidDesc'));
       }
     }
   }

@@ -1,11 +1,13 @@
 import '../styles/test-menu.css';
 import { formatNumber } from '../systems/numberFormat.js';
 import { INCARNATION_STAGES } from '../config/incarnation.js';
-import { GNOSE_BOSSES } from '../config/bosses.js';
-import { PROGRESSION_REVISION } from '../config/gnose.js';
+import { COMBAT_BOSSES, GNOSE_BOSSES } from '../config/bosses.js';
+import { GNOSE_UPGRADES, PROGRESSION_REVISION } from '../config/gnose.js';
+import { rollChaosHeraldBuffs } from '../config/heralds.js';
 import type { BenchmarkWorkerMessage } from '../benchmark/types.js';
 import { formatHtmlReport } from '../benchmark/reporters.js';
 import { SaveSystem, isValidSaveData, type SaveData } from '../systems/saveSystem.js';
+import { completeBossBattle } from '../systems/bossCombat.js';
 import { icon } from './icons.js';
 
 export type TestResourceKey = 'faith' | 'fervor' | 'relics' | 'gnose' | 'followers';
@@ -370,6 +372,28 @@ export class TestMenu {
             </div>
           </div>
 
+          <!-- SEÇÃO 4B: PROVAÇÃO DO PLEROMA & ARAUTOS (FASE 1) -->
+          <div class="test-section">
+            <div class="test-section-header">
+              <span class="test-section-title">${icon('crown')} PROVAÇÃO DO PLEROMA & ARAUTOS</span>
+              <span class="test-section-subtitle">Atalhos para testar Boss Rush 5-em-1 e os 5 Arautos do Culto.</span>
+            </div>
+            <div class="test-grid">
+              <button type="button" class="test-btn test-action-btn test-highlight" data-action="unlock-post-demiurge">Desbloquear Pós-Demiurgo</button>
+              <button type="button" class="test-btn test-action-btn test-highlight" data-action="start-boss-rush">Iniciar Boss Rush (5 Chefes)</button>
+              <button type="button" class="test-btn test-action-btn test-highlight" data-action="win-boss-rush">Vencer Boss Rush</button>
+              <button type="button" class="test-btn test-action-btn test-highlight" data-action="open-herald-modal">Abrir Modal Arauto (18 Aparos)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="add-10-miracles">+10 Milagres (Odin)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-anubis-active">Arauto: Anúbis (Ativa)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-anubis-passive">Arauto: Anúbis (Passiva)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-hades">Arauto: Hades</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-odin">Arauto: Odin (18 Aparos)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-chaos">Arauto: Caos (Sortear)</button>
+              <button type="button" class="test-btn test-action-btn" data-action="enthrone-demiurge">Arauto: Demiurgo (0× Fiéis → Fé)</button>
+              <button type="button" class="test-btn test-action-btn test-danger" data-action="clear-herald">Limpar Arauto</button>
+            </div>
+          </div>
+
           <div class="test-section">
             <div class="test-section-header">
               <span class="test-section-title">${icon('chart')} SIMULAÇÃO DE PROGRESSÃO</span>
@@ -692,6 +716,163 @@ export class TestMenu {
         break;
       case 'trigger-miracle':
         this.game.followersTab?.triggerMiraclePlea();
+        break;
+      case 'unlock-post-demiurge': {
+        if (gs.unlocks) {
+          gs.unlocks.forEach((u: any) => {
+            u.unlocked = true;
+          });
+        }
+        GNOSE_UPGRADES.forEach((u) => gs.unlockedGnoseUpgrades.add(u.id));
+        COMBAT_BOSSES.forEach((b) => gs.defeatedBosses.add(b.id));
+        gs.totalGnoseEarned = Math.max(gs.totalGnoseEarned, 600_000);
+        gs.gnosePoints = Math.max(gs.gnosePoints, 100_000);
+        gs.faithPoints = Math.max(gs.faithPoints, 1e24);
+        gs.totalFaithAccumulated = Math.max(gs.totalFaithAccumulated, 1e24);
+        gs.fervorPoints = Math.max(gs.fervorPoints, 1e18);
+        gs.relicPoints = Math.max(gs.relicPoints, 1e12);
+        if (gs.followers?.[0]) {
+          gs.followers[0].count = Math.max(gs.followers[0].count, 300);
+          this.game.followersTab?.syncFollowerCount(gs.getTotalFollowersCount());
+        }
+        gs.incarnationStage = INCARNATION_STAGES.length;
+        gs.demiurge.phase = 'defeated';
+        gs.campaignEnding = 'freeplay';
+        gs.bossCurseStacks = 0;
+        gs.bossCurseBossId = null;
+        SaveSystem.save(gs.buildSaveData());
+        this.game.gnoseTab?.renderTree?.();
+        this.game.notifications?.showCustomPopup(
+          'Pós-Demiurgo Liberado',
+          'Todos os nós, chefes e o modo Provação do Pleroma estão prontos para teste.',
+          'crown',
+          'MENU DEV'
+        );
+        break;
+      }
+      case 'start-boss-rush':
+        if (
+          document.body.classList.contains('is-playing') &&
+          this.game.gnoseTab?.bossBattleModal.openBossRush()
+        ) {
+          this.setSpeed(1);
+          this.close();
+          return;
+        }
+        this.game.notifications?.showCustomPopup(
+          'Provação indisponível',
+          'Desbloqueie Pós-Demiurgo primeiro e certifique-se de que não há batalha ativa.',
+          'warning',
+          'MENU DEV'
+        );
+        return;
+      case 'win-boss-rush': {
+        if (!gs.isCampaignComplete()) {
+          if (gs.unlocks) {
+            gs.unlocks.forEach((u: any) => {
+              u.unlocked = true;
+            });
+          }
+          GNOSE_UPGRADES.forEach((u) => gs.unlockedGnoseUpgrades.add(u.id));
+          COMBAT_BOSSES.forEach((b) => gs.defeatedBosses.add(b.id));
+          gs.totalGnoseEarned = Math.max(gs.totalGnoseEarned, 600_000);
+          gs.incarnationStage = INCARNATION_STAGES.length;
+          gs.demiurge.phase = 'defeated';
+          gs.campaignEnding = 'freeplay';
+        }
+
+        const finalIdx = COMBAT_BOSSES.length - 1;
+        const finalBoss = COMBAT_BOSSES[finalIdx];
+        if (!gs.activeBossBattle || !gs.activeBossBattle.isBossRush) {
+          gs.activeBossBattle = {
+            bossId: finalBoss.id,
+            bossHp: 0,
+            bossMaxHp: finalBoss.maxHp,
+            altarIntegrity: 100,
+            maxAltarIntegrity: 100,
+            riftSpawnTimerSec: finalBoss.riftIntervalSec,
+            activeRifts: [],
+            riftsShattered: 42,
+            riftsMissed: 0,
+            combatStarted: true,
+            phase: 3,
+            comboStreak: 42,
+            activeMiracle: null,
+            miracleSpawnTimerSec: 11,
+            highestPhaseShocked: 3,
+            isRematch: true,
+            isPractice: false,
+            elapsedCombatSec: 18.5,
+            attackWaveCounter: 0,
+            isBossRush: true,
+            rushIndex: finalIdx,
+            rushTotalElapsedSec: 95.5,
+            rushTotalParries: 42,
+          };
+        } else {
+          const battle = gs.activeBossBattle;
+          const parries = Math.max(42, battle.rushTotalParries ?? battle.riftsShattered);
+          battle.bossId = finalBoss.id;
+          battle.bossHp = 0;
+          battle.bossMaxHp = finalBoss.maxHp;
+          battle.rushIndex = finalIdx;
+          battle.rushTotalParries = parries;
+          battle.riftsShattered = parries;
+          if ((battle.rushTotalElapsedSec ?? 0) + (battle.elapsedCombatSec ?? 0) <= 0) {
+            battle.rushTotalElapsedSec = 95.5;
+            battle.elapsedCombatSec = 18.5;
+          }
+        }
+
+        this.close();
+        completeBossBattle(gs, true);
+        SaveSystem.save(gs.buildSaveData());
+        this.game.gnoseTab?.renderTree?.();
+        this.game.refreshAllUI?.();
+        return;
+      }
+      case 'open-herald-modal':
+        gs.pendingHeraldEntitle = { parries: 18, durationSec: 92.4 };
+        this.game.gnoseTab?.renderTree?.();
+        this.game.refreshAllUI?.();
+        this.close();
+        this.game.gnoseTab?.heraldModal?.open();
+        return;
+      case 'add-10-miracles':
+        for (let i = 0; i < 10; i++) {
+          gs.recordMiracleCollected();
+        }
+        break;
+      case 'enthrone-anubis-active':
+        gs.enthroneHerald({ id: 'anubis', stance: 'active' }, { forceDev: true });
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'enthrone-anubis-passive':
+        gs.enthroneHerald({ id: 'anubis', stance: 'passive' }, { forceDev: true });
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'enthrone-hades':
+        gs.enthroneHerald({ id: 'hades' }, { forceDev: true });
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'enthrone-odin':
+        gs.enthroneHerald({ id: 'odin', lockedParries: 18 }, { forceDev: true });
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'enthrone-chaos':
+        gs.enthroneHerald({ id: 'chaos', rolls: rollChaosHeraldBuffs() }, { forceDev: true });
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'enthrone-demiurge':
+        gs.enthroneHerald(
+          { id: 'demiurge', drained: 'followers', buffed: 'faith' },
+          { forceDev: true }
+        );
+        this.game.gnoseTab?.renderTree?.();
+        break;
+      case 'clear-herald':
+        gs.clearActiveHerald();
+        this.game.gnoseTab?.renderTree?.();
         break;
       case 'reset-progress':
         if (confirm('Deseja realmente resetar todos os dados de progresso e save?')) {

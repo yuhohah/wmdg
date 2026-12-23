@@ -1,5 +1,6 @@
 import { BoardLayout, WORLD_TOP } from './BoardLayout.js';
 import { hudBottom } from './dom.js';
+import { t } from '../i18n/index.js';
 
 interface FollowMeasure {
   width: number;
@@ -349,9 +350,18 @@ export class BoardManager {
     if (toggle) {
       toggle.textContent = collapsed ? '+' : '−';
       toggle.setAttribute('aria-expanded', String(!collapsed));
-      toggle.setAttribute('aria-label', `${collapsed ? 'Expandir' : 'Minimizar'} ${title}`);
-      toggle.title = `${collapsed ? 'Expandir' : 'Minimizar'} ${title}`;
+      const label = collapsed ? t('board.card.expand', { title }) : t('board.card.collapse', { title });
+      toggle.setAttribute('aria-label', label);
+      toggle.title = label;
     }
+  }
+
+  public refreshLocale(): void {
+    this.cards.forEach((card, cardId) => {
+      if (card.querySelector('.dodeca-card-btn-toggle')) {
+        this.setCardCollapsed(cardId, card.classList.contains('collapsed'));
+      }
+    });
   }
 
   /** Collapse on completion once, allowing manual reopening until purchases reset. */

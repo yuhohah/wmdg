@@ -10,7 +10,10 @@ import type {
   GnoseUpgrade,
   GnoseBoss,
   ActiveBossBattle,
+  ActiveHeraldState,
   BossCombatBreakdown,
+  HeraldCurrency,
+  PendingHeraldEntitle,
 } from '../types.js';
 import { initialFollowers } from '../config/followers.js';
 import { initialFervorUpgrades, BASE_FERVOR_RATE } from '../config/fervor.js';
@@ -20,6 +23,12 @@ import { initialRelicUpgrades, ETERNAL_RELIC_IDS } from '../config/relics.js';
 import { INCARNATION_STAGES, BLESSING_MAX_SECONDS, type IncarnationStage } from '../config/incarnation.js';
 import { PROGRESSION_BALANCE, GNOSE_UPGRADES, GNOSE_SEAL_UPGRADES, GNOSE_FORMULAS } from '../config/gnose.js';
 import { GNOSE_BOSSES } from '../config/bosses.js';
+import {
+  HERALD_BALANCE,
+  calculateHadesHeraldMultiplier,
+  calculateOdinHeraldMultiplier,
+  isValidActiveHeraldState,
+} from '../config/heralds.js';
 import {
   calculateMiracleReward,
   calculateItemCost,
@@ -68,6 +77,7 @@ import {
   spawnBossMiracle,
   spawnBossRift,
   startBossBattle,
+  startBossRush,
   tickBossBattle,
   type BossCurseModifiers,
   type BossRiftClickResult,
@@ -118,6 +128,16 @@ export class GameStateManager {
   public riftIdCounter: number = 0;
   public miracleIdCounter: number = 0;
 
+  // Post-Demiurge Infinite Mode: Boss Rush & Cult Heralds
+  public activeHerald: ActiveHeraldState | null = null;
+  public pendingHeraldEntitle: PendingHeraldEntitle | null = null;
+  public bestBossRushTimeSec: number | null = null;
+  public bestBossRushParries: number = 0;
+  public miraclesCollectedThisRun: number = 0;
+  public totalMiraclesCollected: number = 0;
+  public sacrificedFollowersThisRun: number = 0;
+  public hadesDrainAccumulatorSec: number = 0;
+
   public confirmGnoseReset: boolean = true;
   public skipBossProcession: boolean = false;
   public autoFollowersEnabled: boolean = true;
@@ -141,16 +161,32 @@ export class GameStateManager {
   public bulkFervorEnabled: boolean = false;
   public bulkRelicsEnabled: boolean = false;
 
+  // Optional callback when Boss Rush advances from one Guardian stage to the next
+  public onBossRushStageAdvance?: (info: {
+    prevBoss: GnoseBoss;
+    nextBoss: GnoseBoss;
+    nextIndex: number;
+    totalStages: number;
+    healed: number;
+    parriesSoFar: number;
+  }) => void;
+
   // Optional callback when an active boss battle concludes during tick or click
   public onBossBattleFinished?: (result: {
     boss: GnoseBoss;
     victory: boolean;
+    firstClear?: boolean;
+    isBestTime?: boolean;
     isRematch?: boolean;
     isPractice?: boolean;
     durationSec?: number;
     cultReadiness?: number;
     cursePurified?: boolean;
     curseStacks?: number;
+    isBossRush?: boolean;
+    rushParries?: number;
+    rushDurationSec?: number;
+    rushStagesCleared?: number;
   }) => void;
 
   constructor() {
@@ -198,6 +234,15 @@ export class GameStateManager {
     this.activeBossBattle = null;
     this.riftIdCounter = 0;
     this.miracleIdCounter = 0;
+
+    this.activeHerald = null;
+    this.pendingHeraldEntitle = null;
+    this.bestBossRushTimeSec = null;
+    this.bestBossRushParries = 0;
+    this.miraclesCollectedThisRun = 0;
+    this.totalMiraclesCollected = 0;
+    this.sacrificedFollowersThisRun = 0;
+    this.hadesDrainAccumulatorSec = 0;
 
     this.confirmGnoseReset = true;
     this.skipBossProcession = false;
@@ -334,6 +379,131 @@ export class GameStateManager {
     return startBossBattle(this, bossId, options);
   }
 
+  public canStartBossRush(): boolean {
+    return this.isCampaignComplete() && !this.activeBossBattle;
+  }
+
+  public startBossRush(options?: { awaitProcession?: boolean }): boolean {
+    return startBossRush(this, options);
+  }
+
+  public enthroneHerald(choice: ActiveHeraldState, options?: { forceDev?: boolean }): boolean {
+    if (!isValidActiveHeraldState(choice)) return false;
+    if (this.pendingHeraldEntitle === null && options?.forceDev !== true) return false;
+
+    if (choice.id === 'odin') {
+      const lockedParries =
+        this.pendingHeraldEntitle !== null && !options?.forceDev
+          ? this.pendingHeraldEntitle.parries
+          : choice.lockedParries;
+      this.activeHerald = { id: 'odin', lockedParries };
+    } else if (choice.id === 'chaos') {
+      this.activeHerald = {
+        id: 'chaos',
+        rolls: choice.rolls.map((r) => ({ currency: r.currency, mult: r.mult })),
+      };
+    } else {
+      this.activeHerald = { ...choice };
+    }
+
+    this.pendingHeraldEntitle = null;
+    this.hadesDrainAccumulatorSec = 0;
+    return true;
+  }
+
+  public clearActiveHerald(): void {
+    this.activeHerald = null;
+    this.hadesDrainAccumulatorSec = 0;
+  }
+
+  public dismissPendingHeraldEntitle(): void {
+    this.pendingHeraldEntitle = null;
+  }
+
+  public recordMiracleCollected(): void {
+    this.miraclesCollectedThisRun += 1;
+    this.totalMiraclesCollected += 1;
+  }
+
+  public isManualClickBlockedByHerald(): boolean {
+    return this.activeHerald?.id === 'anubis' && this.activeHerald.stance === 'passive';
+  }
+
+  public isAutoClickPausedByHerald(): boolean {
+    return this.activeHerald?.id === 'anubis' && this.activeHerald.stance === 'active';
+  }
+
+  public isFollowerRecruitmentBlockedByHerald(): boolean {
+    return this.activeHerald?.id === 'demiurge' && this.activeHerald.drained === 'followers';
+  }
+
+  public getEffectiveFollowerCostCount(index: number = 0): number {
+    return (this.followers[index]?.count ?? 0) + this.sacrificedFollowersThisRun;
+  }
+
+  public getHeraldClickMultiplier(): number {
+    const herald = this.activeHerald;
+    if (!herald) return 1;
+    switch (herald.id) {
+      case 'anubis':
+        return herald.stance === 'active' ? HERALD_BALANCE.anubis.activeClickMult : 1;
+      case 'odin':
+        return calculateOdinHeraldMultiplier(
+          herald.lockedParries,
+          this.miraclesCollectedThisRun,
+          this.totalMiraclesCollected
+        );
+      case 'hades':
+        return 1;
+      case 'chaos': {
+        const found = herald.rolls.find((r) => r.currency === 'faith');
+        return found ? found.mult : 1;
+      }
+      case 'demiurge':
+        if (herald.drained === 'faith') return 0;
+        if (herald.buffed === 'faith') return HERALD_BALANCE.demiurge.buffedResourceMult;
+        return 1;
+    }
+  }
+
+  public getHeraldMultiplierForCurrency(currency: HeraldCurrency): number {
+    const herald = this.activeHerald;
+    if (!herald) return 1;
+    switch (herald.id) {
+      case 'anubis':
+        if (herald.stance === 'active') {
+          return currency === 'faith' ? HERALD_BALANCE.anubis.activePassivePenaltyMult : 1;
+        }
+        return currency === 'faith' || currency === 'fervor' || currency === 'relics'
+          ? HERALD_BALANCE.anubis.passiveProductionMult
+          : 1;
+      case 'odin':
+        return currency === 'faith' || currency === 'fervor' || currency === 'relics'
+          ? calculateOdinHeraldMultiplier(
+              herald.lockedParries,
+              this.miraclesCollectedThisRun,
+              this.totalMiraclesCollected
+            )
+          : 1;
+      case 'hades':
+        return currency === 'faith' || currency === 'fervor' || currency === 'relics'
+          ? calculateHadesHeraldMultiplier(this.sacrificedFollowersThisRun)
+          : 1;
+      case 'chaos': {
+        const found = herald.rolls.find((r) => r.currency === currency);
+        return found ? found.mult : 1;
+      }
+      case 'demiurge':
+        if (currency === herald.drained) return 0;
+        if (currency === herald.buffed) {
+          return currency === 'gnose'
+            ? HERALD_BALANCE.demiurge.buffedGnoseMult
+            : HERALD_BALANCE.demiurge.buffedResourceMult;
+        }
+        return 1;
+    }
+  }
+
   public beginBossCombat(): void {
     beginBossCombat(this);
   }
@@ -414,7 +584,9 @@ export class GameStateManager {
     if (!this.isGnoseUnlocked()) {
       return 0;
     }
-    return calculateGnoseToGet(this.faithPoints, this.getGnoseGainExponent());
+    const gnoseHeraldMult = this.getHeraldMultiplierForCurrency('gnose');
+    if (gnoseHeraldMult <= 0) return 0;
+    return Math.floor(calculateGnoseToGet(this.faithPoints, this.getGnoseGainExponent()) * gnoseHeraldMult);
   }
 
   public getTotalGnosePassiveMultiplier(): number {
@@ -512,7 +684,10 @@ export class GameStateManager {
   }
 
   public getRelicsToGet(): number {
-    return calculateRelicsToGet(this.faithPoints, this.getRelicsBonusMultiplier());
+    const relicHeraldMult = this.getHeraldMultiplierForCurrency('relics');
+    if (relicHeraldMult <= 0) return 0;
+    const base = calculateRelicsToGet(this.faithPoints, this.getRelicsBonusMultiplier());
+    return Math.floor(base * relicHeraldMult);
   }
 
   public getIncarnationStageMultiplier(stage = this.incarnationStage): number {
@@ -537,13 +712,16 @@ export class GameStateManager {
 
   public getDevoteeCostDiscount(): number {
     const gnoseFactor = this.hasGnoseUpgrade('gn_followers_economy') ? GNOSE_FORMULAS.followerCostFactor : 1;
-    return calculateCostDiscountMultiplier(this.achievements) * gnoseFactor;
+    const followersHeraldMult = this.getHeraldMultiplierForCurrency('followers');
+    const heraldFactor = followersHeraldMult > 1 ? 1 / followersHeraldMult : 1;
+    return calculateCostDiscountMultiplier(this.achievements) * gnoseFactor * heraldFactor;
   }
 
   public getItemCost(item: BuyableItem): number {
     const discount = item.id === 'f_devotee' ? this.getDevoteeCostDiscount() : 1;
     const customMult = item.id === 'f_devotee' ? this.getDevoteeBaseMultiplier() : undefined;
-    return calculateItemCost(item, discount, customMult);
+    const sacrificed = item.id === 'f_devotee' ? this.sacrificedFollowersThisRun : 0;
+    return calculateItemCost(item, discount, customMult, sacrificed);
   }
 
   public getFaithPerClick(): number {
@@ -560,14 +738,16 @@ export class GameStateManager {
 
     const base = 1 + achBuffs.fpcBase;
     const fps = achBuffs.fpcFpsPct > 0 ? this.getFaithPerSecond() : 0;
-    return calculateFaithPerClick(
-      clickBuff,
-      globalBuff,
-      fervorClickMult,
-      fervorFaithBonus,
-      base,
-      fps,
-      achBuffs.fpcFpsPct
+    return (
+      calculateFaithPerClick(
+        clickBuff,
+        globalBuff,
+        fervorClickMult,
+        fervorFaithBonus,
+        base,
+        fps,
+        achBuffs.fpcFpsPct
+      ) * this.getHeraldClickMultiplier()
     );
   }
 
@@ -613,18 +793,26 @@ export class GameStateManager {
       this.incarnationBoostTimer > 0 || (this.hasGnoseUpgrade('gn_bencao_eterna') && this.isIncarnationUnlocked());
     const incarnationBoostMult = isBoostActive ? 2.0 : 1.0;
 
-    return calculateFaithPerSecond(
-      followers,
-      fervorFollowersMult,
-      incFollowerMult,
-      passiveBuff,
-      globalBuff,
-      fervorFaithBonus,
-      relicFaithMult,
-      incarnationBoostMult,
-      extraIndex,
-      extraCount
-    ) * demiurgeProductionMultiplier(this, 0);
+    const faithHeraldMult = this.getHeraldMultiplierForCurrency('faith');
+    const followersHeraldMult = this.getHeraldMultiplierForCurrency('followers');
+
+    return (
+      calculateFaithPerSecond(
+        followers,
+        fervorFollowersMult,
+        incFollowerMult,
+        passiveBuff,
+        globalBuff,
+        fervorFaithBonus,
+        relicFaithMult,
+        incarnationBoostMult,
+        extraIndex,
+        extraCount
+      ) *
+      demiurgeProductionMultiplier(this, 0) *
+      faithHeraldMult *
+      followersHeraldMult
+    );
   }
 
   public getFervorRatePerSecond(): number {
@@ -649,11 +837,19 @@ export class GameStateManager {
       synergyMult *= 1.5;
     }
 
-    return calculateFervorRate(BASE_FERVOR_RATE, prodMult, synergyMult) * demiurgeProductionMultiplier(this, 2);
+    return (
+      calculateFervorRate(BASE_FERVOR_RATE, prodMult, synergyMult) *
+      demiurgeProductionMultiplier(this, 2) *
+      this.getHeraldMultiplierForCurrency('fervor')
+    );
   }
 
   public getRelicsRatePerSecond(): number {
     if (!this.isRelicsUnlocked()) {
+      return 0;
+    }
+    const relicHeraldMult = this.getHeraldMultiplierForCurrency('relics');
+    if (relicHeraldMult <= 0) {
       return 0;
     }
 
@@ -665,7 +861,7 @@ export class GameStateManager {
     }
     const autoFraction = this.getAutoRelicsFraction();
     if (autoFraction > 0) autoGen += toGet * autoFraction;
-    return (Math.max(1.0, extraPerSec) + autoGen) * demiurgeProductionMultiplier(this, 3);
+    return (Math.max(1.0, extraPerSec) * relicHeraldMult + autoGen) * demiurgeProductionMultiplier(this, 3);
   }
 
   /** Production history survives spending and Ascension, and also includes offline gains. */
@@ -690,6 +886,7 @@ export class GameStateManager {
   }
 
   public getSphereAutoclickProgress(): number | null {
+    if (this.isAutoClickPausedByHerald()) return null;
     return this.getSphereAutoclickRate() > 0 ? this.sphereAutoAccumulatorSec : null;
   }
 
@@ -788,14 +985,31 @@ export class GameStateManager {
     let autoClickBossDamage = 0;
     // Automatic Sphere clicks pause during boss battles since the Sphere neither generates Faith nor damages bosses.
     const autoClickRate = this.getSphereAutoclickRate();
-    if (autoClickRate > 0 && !this.activeBossBattle) {
+    if (autoClickRate > 0 && !this.activeBossBattle && !this.isAutoClickPausedByHerald()) {
       this.sphereAutoAccumulatorSec += deltaSec * autoClickRate;
       while (this.sphereAutoAccumulatorSec + 1e-8 >= 1) {
         this.sphereAutoAccumulatorSec = Math.max(0, this.sphereAutoAccumulatorSec - 1);
-        const result = this.addClick(random);
+        const result = this.addClick(random, 'auto');
         autoClickFaithGained += result.fpc;
         this.lastSphereAutoclick = { fpc: result.fpc, isCrit: result.isCrit };
         faithGained += result.fpc;
+      }
+    }
+
+    // Hades Herald drains followers once per second outside active boss battles.
+    if (this.activeHerald?.id === 'hades' && !this.activeBossBattle) {
+      this.hadesDrainAccumulatorSec += deltaSec;
+      while (this.hadesDrainAccumulatorSec + 1e-8 >= 1.0) {
+        this.hadesDrainAccumulatorSec = Math.max(0, this.hadesDrainAccumulatorSec - 1.0);
+        const live = this.followers[0]?.count ?? 0;
+        if (live > HERALD_BALANCE.hades.minAliveFollowers) {
+          const rawDrain = Math.max(1, Math.floor(live * HERALD_BALANCE.hades.drainFractionPerSec));
+          const actualDrain = Math.min(rawDrain, live - HERALD_BALANCE.hades.minAliveFollowers);
+          if (actualDrain > 0) {
+            this.followers[0].count -= actualDrain;
+            this.sacrificedFollowersThisRun += actualDrain;
+          }
+        }
       }
     }
 
@@ -954,13 +1168,25 @@ export class GameStateManager {
     for (let i = 0; i < milestones.length; i++) {
       if (this.totalClicks >= milestones[i]) passed++;
     }
+    const anubisBonus =
+      this.activeHerald?.id === 'anubis' && this.activeHerald.stance === 'active'
+        ? HERALD_BALANCE.anubis.activeBonusCritChance
+        : 0;
     const chance = passed * SPHERE_CRITICAL.chancePerMilestone
-      + getAchievementBuffTotals(this.achievements).nonClickCritChance;
+      + getAchievementBuffTotals(this.achievements).nonClickCritChance
+      + anubisBonus;
     return Math.min(1, chance);
   }
 
-  public addClick(random: () => number = Math.random): { fpc: number; bossClickDamage: number; isCrit: boolean; bossIsCrit: boolean } {
-    if (this.demiurge.phase === 'lost' || this.activeBossBattle) {
+  public addClick(
+    random: () => number = Math.random,
+    source: 'manual' | 'auto' = 'manual'
+  ): { fpc: number; bossClickDamage: number; isCrit: boolean; bossIsCrit: boolean } {
+    if (
+      this.demiurge.phase === 'lost' ||
+      this.activeBossBattle ||
+      (source === 'manual' && this.isManualClickBlockedByHerald())
+    ) {
       return { fpc: 0, bossClickDamage: 0, isCrit: false, bossIsCrit: false };
     }
     let fpc = this.getFaithPerClick();
@@ -1012,6 +1238,7 @@ export class GameStateManager {
   }
 
   public buyOneFollower(index: number = 0): boolean {
+    if (this.isFollowerRecruitmentBlockedByHerald()) return false;
     const item = this.followers[index];
     if (!item) return false;
     const cost = this.getItemCost(item);
@@ -1033,11 +1260,21 @@ export class GameStateManager {
   }
 
   private recruitMaxFollowers(index: number): { count: number; totalCost: number; success: boolean } {
+    if (this.isFollowerRecruitmentBlockedByHerald()) {
+      return { count: 0, totalCost: 0, success: false };
+    }
     const item = this.followers[index];
     if (!item) return { count: 0, totalCost: 0, success: false };
     const discount = this.getDevoteeCostDiscount();
     const mult = this.getDevoteeBaseMultiplier();
-    const { count, totalCost } = calculateMaxAffordableFollowers(item, this.faithPoints, discount, mult);
+    const sacrificed = item.id === 'f_devotee' ? this.sacrificedFollowersThisRun : 0;
+    const { count, totalCost } = calculateMaxAffordableFollowers(
+      item,
+      this.faithPoints,
+      discount,
+      mult,
+      sacrificed
+    );
 
     if (count > 0 && this.faithPoints >= totalCost) {
       this.faithPoints -= totalCost;
@@ -1225,6 +1462,9 @@ export class GameStateManager {
     this.followers.forEach((f) => {
       f.count = 0;
     });
+    this.miraclesCollectedThisRun = 0;
+    this.sacrificedFollowersThisRun = 0;
+    this.hadesDrainAccumulatorSec = 0;
 
     // Reset Fervor & Ritos de Fervor
     this.fervorPoints = 0;

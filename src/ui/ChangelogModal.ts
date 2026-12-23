@@ -1,4 +1,6 @@
-import { GAME_VERSION, RELEASE_NOTES } from '../config/changelog.js';
+import { GAME_VERSION, getReleaseNotes } from '../config/changelog.js';
+import { formatIsoDate } from '../i18n/format.js';
+import { t } from '../i18n/index.js';
 
 export const LAST_SEEN_VERSION_KEY = 'cult_last_seen_version';
 
@@ -26,23 +28,23 @@ export class ChangelogModal {
     const header = document.createElement('header');
     const title = document.createElement('h2');
     title.id = 'changelog-title';
-    title.textContent = `Novidades da versão ${GAME_VERSION}`;
+    title.textContent = t('changelog.title', { version: GAME_VERSION });
     const intro = document.createElement('p');
-    intro.textContent = 'A Esfera continua evoluindo. Confira o que mudou no culto.';
+    intro.textContent = t('changelog.intro');
     header.append(title, intro);
 
     const history = document.createElement('div');
     history.className = 'changelog-history';
     history.tabIndex = 0;
     history.setAttribute('role', 'region');
-    history.setAttribute('aria-label', 'Histórico de versões');
-    for (const release of RELEASE_NOTES) {
+    history.setAttribute('aria-label', t('changelog.historyAria'));
+    for (const release of getReleaseNotes()) {
       const section = document.createElement('section');
       const heading = document.createElement('h3');
-      heading.textContent = `Versão ${release.version}`;
+      heading.textContent = t('changelog.versionHeading', { version: release.version });
       const date = document.createElement('time');
       date.dateTime = release.date;
-      date.textContent = release.date.split('-').reverse().join('/');
+      date.textContent = formatIsoDate(release.date);
       section.append(heading, date);
       for (const category of release.categories) {
         const categoryHeading = document.createElement('h4');
@@ -62,7 +64,7 @@ export class ChangelogModal {
     actions.className = 'cult-dialog-actions';
     const close = document.createElement('button');
     close.type = 'button';
-    close.textContent = 'Entendido';
+    close.textContent = t('dialog.understood');
     close.autofocus = true;
     close.addEventListener('click', () => dialog.close());
     actions.append(close);

@@ -1,4 +1,5 @@
 import type { GameStateManager } from '../core/GameState.js';
+import { t } from '../i18n/index.js';
 import { formatNumber } from './calculations.js';
 import { formatFixed } from './numberFormat.js';
 
@@ -10,14 +11,14 @@ export function buildOfflineNotice(
 ): { title: string; desc: string } | undefined {
   if (elapsedSec < MIN_OFFLINE_NOTICE_SEC) return undefined;
   const parts: string[] = [];
-  if (faithGained > 0) parts.push(`+${formatNumber(faithGained)} Fé`);
-  if (fervorGained > 0) parts.push(`+${formatNumber(fervorGained)} Fervor`);
-  if (relicGained > 0) parts.push(`+${formatNumber(relicGained)} Fragmentos`);
+  if (faithGained > 0) parts.push(t('offline.gain.faith', { amount: formatNumber(faithGained) }));
+  if (fervorGained > 0) parts.push(t('offline.gain.fervor', { amount: formatNumber(fervorGained) }));
+  if (relicGained > 0) parts.push(t('offline.gain.fragments', { amount: formatNumber(relicGained) }));
   if (parts.length === 0) return undefined;
   const timeStr = elapsedSec >= 3600 ? `${formatFixed(elapsedSec / 3600, 1)}h` : `${Math.floor(elapsedSec / 60)}m`;
   return {
-    title: `VIGÍLIA SAGRADA (${timeStr})`,
-    desc: `Ganhos durante sua ausência:\n${parts.join('\n')}`
+    title: t('offline.vigil.title', { time: timeStr }),
+    desc: t('offline.vigil.desc', { gains: parts.join('\n') })
   };
 }
 
@@ -25,8 +26,8 @@ export function buildDemiurgePausedNotice(elapsedSec: number): { title: string; 
   if (!Number.isFinite(elapsedSec) || elapsedSec < MIN_OFFLINE_NOTICE_SEC) return undefined;
   const timeStr = elapsedSec >= 3600 ? `${formatFixed(elapsedSec / 3600, 1)}h` : `${Math.floor(elapsedSec / 60)}m`;
   return {
-    title: `VIGÍLIA SUSPENSA (${timeStr})`,
-    desc: 'A presença do Demiurgo manteve o tempo e os recursos do culto congelados durante sua ausência.'
+    title: t('offline.paused.title', { time: timeStr }),
+    desc: t('offline.paused.desc')
   };
 }
 

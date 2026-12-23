@@ -44,5 +44,6 @@ export const GameEvents = {
   MIRACLE_GRANTED: 'miracle:granted',
   STATE_CHANGED: 'state:changed',
   CARD_ARRANGED: 'board:card-arranged',
-  GAME_TICK: 'game:tick'
+  GAME_TICK: 'game:tick',
+  LOCALE_CHANGED: 'locale:changed'
 } as const;

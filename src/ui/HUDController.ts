@@ -1,8 +1,15 @@
-import { GNOSE_PASSIVE_FORMULA } from '../config/gnose.js';
+import { getGnosePassiveFormula } from '../config/gnose.js';
 import { setText } from './dom.js';
+import { icon } from './icons.js';
 import { GameStateManager } from '../core/GameState.js';
 import { formatNumber } from '../systems/calculations.js';
 import { events, GameEvents } from '../core/EventBus.js';
+import { t } from '../i18n/index.js';
+import {
+  formatActiveHeraldDetail,
+  getHeraldName,
+  getHeraldSymbol,
+} from '../features/gnose/HeraldModal.js';
 
 export interface HUDControllerOptions {
   gameState: GameStateManager;
@@ -33,6 +40,12 @@ export class HUDController {
   private gnoseCounterHudEl: HTMLElement | null = null;
   private gnoseMultCounterHudEl: HTMLElement | null = null;
 
+  private heraldPillEl: HTMLElement | null = null;
+  private heraldIconEl: HTMLElement | null = null;
+  private heraldNameEl: HTMLElement | null = null;
+  private heraldMetaEl: HTMLElement | null = null;
+  private lastHeraldIconId = '';
+
   private currencyItems = new Map<CurrencyId, HTMLElement>();
   private tooltipEl: HTMLDivElement | null = null;
   private tooltipTitleEl: HTMLElement | null = null;
@@ -47,6 +60,7 @@ export class HUDController {
     this.initCurrencyTooltips();
     this.bindEvents();
     this.update();
+    this.updateCard('card-altar-sphere');
   }
 
   private initElements(): void {
@@ -63,6 +77,33 @@ export class HUDController {
 
     this.gnoseCounterHudEl = document.getElementById('gnose-counter-hud');
     this.gnoseMultCounterHudEl = document.getElementById('gnose-mult-counter-hud');
+
+    const existingPill = document.getElementById('hud-herald-pill');
+    if (existingPill) {
+      this.heraldPillEl = existingPill;
+      this.heraldIconEl = existingPill.querySelector('.hud-herald-icon');
+      this.heraldNameEl = existingPill.querySelector('.hud-herald-name');
+      this.heraldMetaEl = existingPill.querySelector('.hud-herald-meta');
+    } else {
+      const hudCard = document.querySelector('.resources-hud-card');
+      if (hudCard) {
+        const pill = document.createElement('div');
+        pill.id = 'hud-herald-pill';
+        pill.className = 'hud-herald-pill';
+        pill.hidden = true;
+        pill.innerHTML =
+          '<span class="hud-herald-icon" aria-hidden="true"></span>' +
+          '<span class="hud-herald-text">' +
+          '<strong class="hud-herald-name"></strong>' +
+          '<span class="hud-herald-meta"></span>' +
+          '</span>';
+        hudCard.appendChild(pill);
+        this.heraldPillEl = pill;
+        this.heraldIconEl = pill.querySelector('.hud-herald-icon');
+        this.heraldNameEl = pill.querySelector('.hud-herald-name');
+        this.heraldMetaEl = pill.querySelector('.hud-herald-meta');
+      }
+    }
   }
 
   private initCurrencyTooltips(): void {
@@ -127,6 +168,23 @@ export class HUDController {
     window.addEventListener('resize', () => this.hideTooltip());
   }
 
+  private appendHeraldTooltipStat(currency: CurrencyId, stats: string[]): void {
+    const herald = this.gameState.activeHerald;
+    if (!herald) return;
+    const mult = this.gameState.getHeraldMultiplierForCurrency(currency);
+    const heraldName = getHeraldName(herald.id);
+    if (mult === 0) {
+      stats.push(t('hud.tooltip.heraldDrained', { herald: heraldName }));
+    } else if (Math.abs(mult - 1) > 1e-6) {
+      stats.push(
+        t('hud.tooltip.heraldMult', {
+          herald: heraldName,
+          mult: formatNumber(mult),
+        })
+      );
+    }
+  }
+
   public getCurrencyTooltipData(currency: CurrencyId): CurrencyTooltipData {
     const nerds = this.gameState.nerdsEnabled;
     switch (currency) {
@@ -136,19 +194,23 @@ export class HUDController {
         const fpc = this.gameState.getFaithPerClick();
         const isBoosted = this.gameState.incarnationBoostTimer > 0;
         const stats = [
-          `Saldo: ${formatNumber(faith)} Fé`,
-          `Produção: +${formatNumber(fps)}/s${isBoosted ? ' (2×)' : ''} · +${formatNumber(fpc)}/clique`,
+          t('hud.tooltip.faith.balance', { amount: formatNumber(faith) }),
+          t('hud.tooltip.faith.production', {
+            fps: formatNumber(fps),
+            boost: isBoosted ? ' (2×)' : '',
+            fpc: formatNumber(fpc),
+          }),
         ];
+        this.appendHeraldTooltipStat('faith', stats);
         if (nerds) {
           stats.push(
-            'Fé/s = Fiéis × Rito_Fiéis × Avatar × Fervor × Conquistas × Relíquias × Gnose × Bênção',
-            'Clique = (base × Rito_Clique × Fervor × Gnose + %Fé/s) × Conq_Clique'
+            t('hud.tooltip.faith.formulaFps'),
+            t('hud.tooltip.faith.formulaClick')
           );
         }
         return {
-          title: 'Fé',
-          description:
-            'Devoção arrancada das mentes mortais. Usada para converter Fiéis, romper Selos e ser transmutada em Fragmentos.',
+          title: t('resource.faith'),
+          description: t('hud.tooltip.faith.desc'),
           stats,
         };
       }
@@ -158,17 +220,20 @@ export class HUDController {
         const nextCost = devotee ? this.gameState.getItemCost(devotee) : 20;
         const nextGain = this.gameState.getFollowerPurchaseFaithGain(1);
         const stats = [
-          `Congregação: ${formatNumber(count)} Fiéis`,
-          `Próximo Fiel: ${formatNumber(nextCost)} Fé (+${formatNumber(nextGain)} Fé/s)`,
+          t('hud.tooltip.faithful.congregation', { count: formatNumber(count) }),
+          t('hud.tooltip.faithful.next', {
+            cost: formatNumber(nextCost),
+            gain: formatNumber(nextGain),
+          }),
         ];
+        this.appendHeraldTooltipStat('followers', stats);
         if (nerds) {
           const scale = formatNumber(this.gameState.getDevoteeBaseMultiplier(), 12);
-          stats.push(`Custo(N) = ⌊20 × (${scale})^N × desconto⌋ Fé`);
+          stats.push(t('hud.tooltip.faithful.formulaCost', { scale }));
         }
         return {
-          title: 'Fiéis',
-          description:
-            'Almas devotadas que entoam cânticos no Pátio dos Fiéis para gerar Fé continuamente.',
+          title: t('resource.faithful'),
+          description: t('hud.tooltip.faithful.desc'),
           stats,
         };
       }
@@ -177,19 +242,22 @@ export class HUDController {
         const fervorRate = this.gameState.getFervorRatePerSecond();
         const followerMult = this.gameState.getEffectiveIncarnationFollowerMultiplier();
         const stats = [
-          `Saldo: ${formatNumber(fervor)} Fervor (+${formatNumber(fervorRate)}/s)`,
-          `Multiplicador dos Fiéis: ×${formatNumber(followerMult)}`,
+          t('hud.tooltip.fervor.balance', {
+            amount: formatNumber(fervor),
+            rate: formatNumber(fervorRate),
+          }),
+          t('hud.tooltip.fervor.followerMult', { mult: formatNumber(followerMult) }),
         ];
+        this.appendHeraldTooltipStat('fervor', stats);
         if (nerds) {
           stats.push(
-            'Fervor/s = 1 × Rito_Prod × Tocha × Avatar × Sinergia_Fé × Fênix × Gnose',
-            'Bônus na Fé = (2 × log10(pico / 10 + 1) + 1) × Rito_Efeito × Ressonância'
+            t('hud.tooltip.fervor.formulaProd'),
+            t('hud.tooltip.fervor.formulaBonus')
           );
         }
         return {
-          title: 'Fervor',
-          description:
-            'Chama extática canalizada pelo Altar da Encarnação. Alimenta Ritos de Fervor e amplifica a geração de Fé.',
+          title: t('resource.fervor'),
+          description: t('hud.tooltip.fervor.desc'),
           stats,
         };
       }
@@ -198,19 +266,22 @@ export class HUDController {
         const relicRate = this.gameState.getRelicsRatePerSecond();
         const pending = this.gameState.getRelicsToGet();
         const stats = [
-          `Saldo: ${formatNumber(relics)} Fragmentos (+${formatNumber(relicRate)}/s)`,
-          `Ao transmutar agora: +${formatNumber(pending)} Fragmentos`,
+          t('hud.tooltip.fragments.balance', {
+            amount: formatNumber(relics),
+            rate: formatNumber(relicRate),
+          }),
+          t('hud.tooltip.fragments.pending', { amount: formatNumber(pending) }),
         ];
+        this.appendHeraldTooltipStat('relics', stats);
         if (nerds) {
           stats.push(
-            'Transmutação = ⌊log2(Fé + 1) × M_Transmutação⌋',
-            'Fragmentos/s = max(1, ⌊melhor / 10⌋) + auto'
+            t('hud.tooltip.fragments.formulaTransmute'),
+            t('hud.tooltip.fragments.formulaRate')
           );
         }
         return {
-          title: 'Fragmentos',
-          description:
-            'Restos de deuses caídos, obtidos ao transmutar Fé. Restauram as Relíquias Divinas do ciclo atual.',
+          title: t('resource.fragments'),
+          description: t('hud.tooltip.fragments.desc'),
           stats,
         };
       }
@@ -220,19 +291,28 @@ export class HUDController {
         const gnoseMult = this.gameState.getTotalGnosePassiveMultiplier();
         const nodes = this.gameState.unlockedGnoseUpgrades.size;
         const stats = [
-          `Saldo: ${formatNumber(gnose)} Gnose (Total: ${formatNumber(totalGnose)})`,
-          `Multiplicador Passivo: ×${formatNumber(gnoseMult)} · Nós: ${nodes}`,
+          t('hud.tooltip.gnosis.balance', {
+            amount: formatNumber(gnose),
+            total: formatNumber(totalGnose),
+          }),
+          t('hud.tooltip.gnosis.passiveMult', {
+            mult: formatNumber(gnoseMult),
+            nodes,
+          }),
         ];
+        this.appendHeraldTooltipStat('gnose', stats);
         if (nerds) {
           const exp = formatNumber(this.gameState.getGnoseGainExponent(), 12);
           stats.push(
-            `Ascensão = ⌊(Fé / 1e15)^${exp}⌋ · Passivo = ${GNOSE_PASSIVE_FORMULA}`
+            t('hud.tooltip.gnosis.formula', {
+              exp,
+              passive: getGnosePassiveFormula(),
+            })
           );
         }
         return {
-          title: 'Gnose',
-          description:
-            'Sabedoria transcendental obtida ao ascender na Câmara da Gnose. Concede bônus permanentes entre ciclos.',
+          title: t('resource.gnosis'),
+          description: t('hud.tooltip.gnosis.desc'),
           stats,
         };
       }
@@ -307,6 +387,10 @@ export class HUDController {
   private bindEvents(): void {
     events.on(GameEvents.STATE_CHANGED, () => this.update());
     events.on(GameEvents.GAME_TICK, () => this.update());
+    events.on(GameEvents.LOCALE_CHANGED, () => {
+      this.update();
+      this.updateCard('card-altar-sphere');
+    });
   }
 
   public update(): void {
@@ -355,6 +439,43 @@ export class HUDController {
       setText(this.gnoseMultCounterHudEl, `×${formatNumber(gnoseMult)}`);
     }
 
+    const herald = this.gameState.activeHerald;
+    if (this.heraldPillEl) {
+      const shouldHide = herald === null;
+      if (this.heraldPillEl.hidden !== shouldHide) {
+        this.heraldPillEl.hidden = shouldHide;
+      }
+      if (herald) {
+        if (this.heraldIconEl && this.lastHeraldIconId !== herald.id) {
+          this.lastHeraldIconId = herald.id;
+          this.heraldIconEl.innerHTML = icon(getHeraldSymbol(herald.id));
+        }
+        const heraldName = getHeraldName(herald.id);
+        const detail = formatActiveHeraldDetail(herald, this.gameState);
+        setText(this.heraldNameEl, heraldName);
+        setText(this.heraldMetaEl, detail);
+        const nextTitle = t('hud.herald.badgeTitle', {
+          herald: heraldName,
+          detail,
+        });
+        if (this.heraldPillEl.title !== nextTitle) {
+          this.heraldPillEl.title = nextTitle;
+        }
+      }
+    }
+
+    this.currencyItems.forEach((el, currency) => {
+      const mult = herald ? this.gameState.getHeraldMultiplierForCurrency(currency) : 1;
+      const isDrained = mult === 0;
+      const isExalted = mult > 1.0001;
+      if (el.classList.contains('is-herald-drained') !== isDrained) {
+        el.classList.toggle('is-herald-drained', isDrained);
+      }
+      if (el.classList.contains('is-herald-exalted') !== isExalted) {
+        el.classList.toggle('is-herald-exalted', isExalted);
+      }
+    });
+
     if (this.activeCurrency) {
       this.renderActiveTooltip(false);
     }
@@ -362,7 +483,14 @@ export class HUDController {
 
   public updateCard(id: string): void {
     if (id === 'card-altar-sphere') {
-      setText(this.sphereClickValEl, `+${formatNumber(this.gameState.getFaithPerClick())} Fé`);
+      if (this.gameState.isManualClickBlockedByHerald()) {
+        setText(this.sphereClickValEl, t('hud.sphereClickSealed'));
+      } else {
+        setText(
+          this.sphereClickValEl,
+          t('hud.sphereClickVal', { amount: formatNumber(this.gameState.getFaithPerClick()) })
+        );
+      }
     }
   }
 }

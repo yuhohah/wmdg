@@ -2,12 +2,36 @@ import { GameStateManager } from '../../core/GameState.js';
 import { events, GameEvents } from '../../core/EventBus.js';
 import { AudioManager } from '../../systems/audio.js';
 import { NotificationManager } from '../../systems/notifications.js';
-import { GNOSE_UPGRADES, GNOSE_TIER_LABELS, GNOSE_MIN_FAITH_REQ } from '../../config/gnose.js';
-import { GNOSE_BOSSES } from '../../config/bosses.js';
-import { calculateFaithForNextGnose, formatNumber } from '../../systems/calculations.js';
+import {
+  getGnoseTierLabel,
+  getGnoseUpgradeEffectText,
+  getGnoseUpgradeName,
+  GNOSE_UPGRADES,
+  GNOSE_MIN_FAITH_REQ,
+} from '../../config/gnose.js';
+import {
+  BOSS_DAMAGE_READINESS_THRESHOLD,
+  BOSS_DEFENSE_READINESS_THRESHOLD,
+  getBossName,
+  GNOSE_BOSSES,
+} from '../../config/bosses.js';
+import {
+  calculateFaithForNextGnose,
+  calculateTotalGnoseMultiplier,
+  formatNumber,
+} from '../../systems/calculations.js';
 import { formatFixed } from '../../systems/numberFormat.js';
+import { formatInteger } from '../../i18n/format.js';
+import { getLocale, t } from '../../i18n/index.js';
 import { cultDialog } from '../../ui/CultDialog.js';
 import { BossBattleModal, type BattleCameraTarget } from './BossBattleModal.js';
+import {
+  HeraldModal,
+  formatActiveHeraldDetail,
+  getHeraldEpithet,
+  getHeraldName,
+  getHeraldSymbol,
+} from './HeraldModal.js';
 import type { BossCombatBreakdown, GnoseUpgrade } from '../../types.js';
 import { icon, iconOrText } from '../../ui/icons.js';
 import { setHudSectionVisibility, setText } from '../../ui/dom.js';
@@ -26,15 +50,55 @@ export interface GnoseTabOptions {
 
 function joinList(items: string[]): string {
   if (items.length < 2) return items.join('');
-  return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`;
+  if (items.length === 2) return t('gnose.list.joinTwo', { a: items[0], b: items[1] });
+  return t('gnose.list.joinMany', {
+    head: items.slice(0, -1).join(', '),
+    last: items[items.length - 1],
+  });
 }
 
 export function ascensionHint(faith: number, gainExponent: number): string {
-  const current = `(você tem ${formatNumber(faith)})`;
-  return faith < GNOSE_MIN_FAITH_REQ
-    ? `Ascensão com ${formatNumber(GNOSE_MIN_FAITH_REQ)} de Fé ${current}`
-    : `Próxima Gnose com ${formatNumber(calculateFaithForNextGnose(faith, gainExponent))} de Fé ${current}`;
+  if (faith < GNOSE_MIN_FAITH_REQ) {
+    return t('gnose.hint.first', {
+      req: formatNumber(GNOSE_MIN_FAITH_REQ),
+      current: formatNumber(faith),
+    });
+  }
+  const nextFaith = calculateFaithForNextGnose(faith, gainExponent);
+  const missing = Math.max(0, nextFaith - faith);
+  if (formatNumber(nextFaith) === formatNumber(faith)) {
+    return t('gnose.hint.nextSame', {
+      missing: formatNumber(missing),
+      target: formatNumber(nextFaith, 4),
+    });
+  }
+  return t('gnose.hint.next', {
+    target: formatNumber(nextFaith),
+    missing: formatNumber(missing),
+  });
 }
+
+export function requiredGnoseForReadiness(
+  bossId: string,
+  readinessGnose: number,
+  targetReadiness: number
+): number {
+  const base = bossId === 'boss_anubis' ? BOSS_DAMAGE_READINESS_THRESHOLD : 0;
+  if (targetReadiness <= base) return 0;
+  const ratio = (targetReadiness - base) / (1 - base);
+  return Math.max(0, Math.ceil(Math.expm1(ratio * Math.log1p(readinessGnose)) - 1e-9));
+}
+
+function formatGnoseThreshold(gnose: number): string {
+  return gnose < 10_000 ? formatInteger(gnose) : formatNumber(gnose);
+}
+
+const TIER_REWARD_KEYS: Record<1 | 2 | 3 | 4, { goal: 'gnose.tierReward.1.goal' | 'gnose.tierReward.2.goal' | 'gnose.tierReward.3.goal' | 'gnose.tierReward.4.goal'; active: 'gnose.tierReward.1.active' | 'gnose.tierReward.2.active' | 'gnose.tierReward.3.active' | 'gnose.tierReward.4.active' }> = {
+  1: { goal: 'gnose.tierReward.1.goal', active: 'gnose.tierReward.1.active' },
+  2: { goal: 'gnose.tierReward.2.goal', active: 'gnose.tierReward.2.active' },
+  3: { goal: 'gnose.tierReward.3.goal', active: 'gnose.tierReward.3.active' },
+  4: { goal: 'gnose.tierReward.4.goal', active: 'gnose.tierReward.4.active' },
+};
 
 export type BossReadinessTier = 'blocked' | 'hard' | 'ready';
 
@@ -47,45 +111,82 @@ export function bossReadinessTier(breakdown: BossCombatBreakdown): BossReadiness
 export function bossReadinessBadgeText(breakdown: BossCombatBreakdown): string {
   const pct = Math.round(breakdown.cultReadiness * 100);
   const tier = bossReadinessTier(breakdown);
-  if (tier === 'blocked') return `${pct}% · Sem dano`;
-  if (tier === 'hard') return `${pct}% · Muito difícil`;
-  return `${pct}% · Preparado`;
+  if (tier === 'blocked') return t('gnose.readiness.badge.blocked', { pct });
+  if (tier === 'hard') return t('gnose.readiness.badge.hard', { pct });
+  return t('gnose.readiness.badge.ready', { pct });
 }
 
-export function readinessLine(breakdown: BossCombatBreakdown): string {
+export function readinessLine(breakdown: BossCombatBreakdown, bossId?: string): string {
+  const resolvedBossId = bossId ?? (breakdown.readinessGnose <= 4 ? 'boss_anubis' : '');
   const pct = Math.round(breakdown.cultReadiness * 100);
   const tier = bossReadinessTier(breakdown);
+  const min60 = requiredGnoseForReadiness(resolvedBossId, breakdown.readinessGnose, BOSS_DAMAGE_READINESS_THRESHOLD);
+  const rec80 = requiredGnoseForReadiness(resolvedBossId, breakdown.readinessGnose, BOSS_DEFENSE_READINESS_THRESHOLD);
   const status = tier === 'blocked'
-    ? 'Sem dano — seus ataques ainda não ferem o Guardião (mínimo 60%).'
+    ? t('gnose.readiness.status.blocked', { min60: formatGnoseThreshold(min60) })
     : tier === 'hard'
-      ? 'Muito difícil — qualquer golpe não aparado destrói a Esfera (80%+ recomendado).'
-      : 'Preparado — seu culto resiste aos golpes do Guardião.';
-  return `Prontidão ${pct}%: ${status}\nReferência de 100%: ${formatNumber(breakdown.readinessGnose)} Gnose. Gastar Gnose não reduz a prontidão.`;
+      ? t('gnose.readiness.status.hard')
+      : t('gnose.readiness.status.ready');
+  const curseTip = resolvedBossId && resolvedBossId !== 'boss_anubis'
+    ? t('gnose.readiness.curseTip')
+    : '';
+  return t('gnose.readiness.line', {
+    pct,
+    totalGnosis: formatNumber(breakdown.totalGnoseEarned),
+    status,
+    rec80: formatGnoseThreshold(rec80),
+    max100: formatNumber(breakdown.readinessGnose),
+    curseTip,
+  });
 }
 
 export function guardianRequirement(tier: number, canChallenge: boolean, previousTierOwned: number): string {
-  if (tier === 1 && !canChallenge) return 'Abra o Selo da Gnose para desafiar Anúbis.';
-  if (canChallenge) return 'Vença para liberar estes nós.';
+  if (tier === 1 && !canChallenge) return t('gnose.guardianReq.sealAnubis');
+  if (canChallenge) return t('gnose.guardianReq.ready');
   const previousTier = tier - 1;
   const label = previousTier === 1 ? 'I' : previousTier === 2 ? 'II' : 'III';
-  return `Assimile 1 nó do Tier ${label} (${Math.min(1, previousTierOwned)}/1)`;
+  return t('gnose.guardianReq.needPrevNode', {
+    tier: label,
+    owned: Math.min(1, previousTierOwned),
+  });
 }
 
 export function ascensionSummary(gs: GameStateManager): string {
   const keepRelics = gs.hasGnoseUpgrade('gn_keep_relics');
   const keepEncarnacao = gs.hasGnoseUpgrade('gn_memoria_selos');
-  const lost = ['Fé', 'Fiéis', 'Fervor', 'Ritos', 'Avatar', 'Fragmentos', ...(keepRelics ? [`${formatNumber(100 - gs.getEternalRelicRetention() * 100)}% dos níveis de Cornucópia e Tocha`] : ['Relíquias']), 'Selos'];
-  const kept = [
-    'Gnose', 'nós da Árvore', 'Guardiões derrotados', 'conquistas',
-    ...(keepRelics ? [`demais Relíquias e ${formatNumber(gs.getEternalRelicRetention() * 100)}% dos níveis de Cornucópia e Tocha (arredondados para baixo)`] : []),
-    ...(keepEncarnacao ? ['Selo da Encarnação'] : []),
+  const lost = [
+    t('gnose.ascension.lost.faith'),
+    t('gnose.ascension.lost.faithful'),
+    t('gnose.ascension.lost.fervor'),
+    t('gnose.ascension.lost.rites'),
+    t('gnose.ascension.lost.incarnationStages'),
+    t('gnose.ascension.lost.fragments'),
+    ...(keepRelics
+      ? [t('gnose.ascension.lost.partialRelics', { pct: formatNumber(100 - gs.getEternalRelicRetention() * 100) })]
+      : [t('gnose.ascension.lost.relics')]),
+    t('gnose.ascension.lost.seals'),
   ];
-  return `Seu culto recomeça do início e você recebe +${formatNumber(gs.getGnoseToGet())} Gnose.\n\nVocê perde: ${joinList(lost)}.\nVocê mantém: ${joinList(kept)}.`;
+  const kept = [
+    t('gnose.ascension.kept.gnosis'),
+    t('gnose.ascension.kept.treeNodes'),
+    t('gnose.ascension.kept.defeatedGuardians'),
+    t('gnose.ascension.kept.achievements'),
+    ...(keepRelics
+      ? [t('gnose.ascension.kept.eternalRelics', { pct: formatNumber(gs.getEternalRelicRetention() * 100) })]
+      : []),
+    ...(keepEncarnacao ? [t('gnose.ascension.kept.incarnationSeal')] : []),
+  ];
+  return t('gnose.ascension.summary', {
+    amount: formatNumber(gs.getGnoseToGet()),
+    lost: joinList(lost),
+    kept: joinList(kept),
+  });
 }
 
 export class GnoseTab {
   private options: GnoseTabOptions;
   public bossBattleModal: BossBattleModal;
+  public heraldModal: HeraldModal;
 
   private hudDividerEl: HTMLElement | null = null;
   private hudItemEl: HTMLElement | null = null;
@@ -93,6 +194,7 @@ export class GnoseTab {
   private btnGnoseResetEl: HTMLButtonElement | null = null;
   private gnoseToGetEl: HTMLElement | null = null;
   private gnoseReqHintEl: HTMLElement | null = null;
+  private gnoseAvailableValEl: HTMLElement | null = null;
   private gnoseBalanceValEl: HTMLElement | null = null;
   private gnosePassiveMultValEl: HTMLElement | null = null;
   private gnoseProductionHintEl: HTMLElement | null = null;
@@ -102,6 +204,11 @@ export class GnoseTab {
   private pendingChallengeDialog = false;
   private treeContainerEl: HTMLElement | null = null;
   private lastRenderedCurseSig = '';
+  private lastRenderedPantheonSig = '';
+  private pantheonDetailEl: HTMLElement | null = null;
+  private pantheonRecordsEl: HTMLElement | null = null;
+  private pantheonRushBtnEl: HTMLButtonElement | null = null;
+  private pantheonConsecrateBtnEl: HTMLButtonElement | null = null;
   private nodeEls = new Map<string, HTMLButtonElement>();
   private sealRefs: Array<{
     boss: (typeof GNOSE_BOSSES)[number];
@@ -113,6 +220,16 @@ export class GnoseTab {
 
   constructor(options: GnoseTabOptions) {
     this.options = options;
+    this.heraldModal = new HeraldModal({
+      gameState: options.gameState,
+      audio: options.audio,
+      notifications: options.notifications,
+      onHeraldChanged: () => {
+        this.renderTree();
+        this.updateUI();
+        this.options.onPreferenceChanged?.();
+      },
+    });
     this.bossBattleModal = new BossBattleModal({
       gameState: options.gameState,
       audio: options.audio,
@@ -124,10 +241,21 @@ export class GnoseTab {
         this.updateUI();
         this.options.onUpgradePurchased?.(GNOSE_UPGRADES[0]);
         if (victory) this.options.onBossDefeated?.();
-      }
+      },
+      onBossRushCompleted: () => {
+        this.renderTree();
+        this.updateUI();
+        this.options.onPreferenceChanged?.();
+        this.heraldModal.open();
+      },
     });
     this.initElements();
     this.bindEvents();
+    events.on(GameEvents.LOCALE_CHANGED, () => {
+      this.heraldModal.refreshLocale();
+      this.renderTree();
+      this.updateUI();
+    });
   }
 
   private initElements(): void {
@@ -137,6 +265,7 @@ export class GnoseTab {
     this.btnGnoseResetEl = document.getElementById('btn-gnose-reset') as HTMLButtonElement | null;
     this.gnoseToGetEl = document.getElementById('gnose-to-get');
     this.gnoseReqHintEl = document.getElementById('gnose-req-hint');
+    this.gnoseAvailableValEl = document.getElementById('gnose-available-val');
     this.gnoseBalanceValEl = document.getElementById('gnose-balance-val');
     this.gnosePassiveMultValEl = document.getElementById('gnose-passive-mult-val');
     this.gnoseProductionHintEl = document.getElementById('gnose-production-hint');
@@ -174,14 +303,29 @@ export class GnoseTab {
       this.pendingChallengeDialog = true;
       try {
         const pct = Math.round(breakdown.cultReadiness * 100);
+        const min60 = requiredGnoseForReadiness(boss.id, breakdown.readinessGnose, BOSS_DAMAGE_READINESS_THRESHOLD);
+        const rec80 = requiredGnoseForReadiness(boss.id, breakdown.readinessGnose, BOSS_DEFENSE_READINESS_THRESHOLD);
+        const curseWarning = boss.id !== 'boss_anubis'
+          ? t('gnose.challengeWarn.curseWarning')
+          : '';
         const title = !breakdown.canDamageBoss
-          ? `Aviso: Prontidão insuficiente (${pct}%)`
-          : `Aviso: Duelo Muito Difícil (${pct}%)`;
+          ? t('gnose.challengeWarn.titleBlocked', { pct })
+          : t('gnose.challengeWarn.titleHard', { pct });
+        const params = {
+          boss: getBossName(boss.id),
+          pct,
+          min60: formatGnoseThreshold(min60),
+          rec80: formatGnoseThreshold(rec80),
+          max100: formatNumber(breakdown.readinessGnose),
+          curseWarning,
+        };
         const message = !breakdown.canDamageBoss
-          ? `Sua prontidão contra ${boss.name} é de ${pct}% (mínimo de 60% para causar dano).\n\nNesta condição, seus ataques não causarão dano ao Guardião e qualquer golpe não aparado destruirá a Esfera instantaneamente.\n\nAscenda para acumular mais Gnose total (referência de 100%: ${formatNumber(breakdown.readinessGnose)} Gnose) antes de lutar.`
-          : `Sua prontidão contra ${boss.name} é de ${pct}% — abaixo dos 80% recomendados.\n\nÉ possível vencer, mas o desafio é MUITO DIFÍCIL: qualquer golpe não aparado destruirá a Esfera instantaneamente e você causará menos dano.\n\nPara uma luta mais segura, ascenda para acumular mais Gnose total (referência de 100%: ${formatNumber(breakdown.readinessGnose)} Gnose).`;
-        const confirmLabel = !breakdown.canDamageBoss ? 'Entrar mesmo assim' : 'Desafiar mesmo assim';
-        const confirmed = await cultDialog(title, message, confirmLabel, 'Voltar');
+          ? t('gnose.challengeWarn.msgBlocked', params)
+          : t('gnose.challengeWarn.msgHard', params);
+        const confirmLabel = !breakdown.canDamageBoss
+          ? t('gnose.challengeWarn.confirmBlocked')
+          : t('gnose.challengeWarn.confirmHard');
+        const confirmed = await cultDialog(title, message, confirmLabel, t('gnose.challengeWarn.cancel'));
         if (!confirmed) return;
       } finally {
         this.pendingChallengeDialog = false;
@@ -210,10 +354,10 @@ export class GnoseTab {
 
     if (this.options.gameState.confirmGnoseReset) {
       const confirmed = await cultDialog(
-        'Ascensão Gnóstica',
+        t('gnose.ascension.dialogTitle'),
         () => ascensionSummary(this.options.gameState),
-        'Ascender',
-        'Cancelar'
+        t('gnose.ascension.dialogConfirm'),
+        t('gnose.ascension.dialogCancel')
       );
       if (!confirmed) return;
       // Only the first Ascension needs the warning; the toggle can turn it back on.
@@ -230,7 +374,7 @@ export class GnoseTab {
       this.options.spawnFloatingText(
         window.innerWidth / 2,
         window.innerHeight / 2,
-        `+${formatNumber(result.gained)} GNOSE!`
+        t('gnose.ascension.floatingGain', { amount: formatNumber(result.gained) })
       );
       this.updateUI();
       this.renderTree();
@@ -270,7 +414,7 @@ export class GnoseTab {
     const gs = this.options.gameState;
     const curseStacks = gs.getBossCurseStacks();
     const cleanseBoss = gs.getBossCurseCleanseBoss();
-    this.lastRenderedCurseSig = `${curseStacks}:${gs.bossCurseBossId ?? ''}`;
+    this.lastRenderedCurseSig = `${getLocale()}:${curseStacks}:${gs.bossCurseBossId ?? ''}`;
 
     // Active curse banner (stacked when losing to Hades, Odin, Primordial Chaos, or Demiurge)
     const curseBanner = document.createElement('div');
@@ -281,14 +425,14 @@ export class GnoseTab {
       const mods = gs.getBossCurseModifiers('boss_cronos');
       const dmgRedPct = Math.round(mods.damageReduction * 100);
       const extraDmgPct = Math.round(mods.extraDamageRatio * 100);
-      const hitkillNote = curseStacks >= 5 ? ' · HITKILL ao errar aparo' : '';
+      const hitkillNote = curseStacks >= 5 ? t('gnose.curse.hitkillNote') : '';
       const purifyHtml = cleanseBoss
-        ? `<button type="button" class="btn-purify-curse" data-cleanse-boss-id="${cleanseBoss.id}">⚔ Purificar contra ${cleanseBoss.name}</button>`
-        : `<span class="gnose-curse-hint">Derrote o chefe anterior para purificar</span>`;
+        ? `<button type="button" class="btn-purify-curse" data-cleanse-boss-id="${cleanseBoss.id}">${t('gnose.curse.purifyBtn', { boss: getBossName(cleanseBoss.id) })}</button>`
+        : `<span class="gnose-curse-hint">${t('gnose.curse.purifyHint')}</span>`;
       curseBanner.innerHTML = `
         <span class="gnose-curse-summary">
           ${icon('warning')}
-          <span class="gnose-curse-text"><strong>Maldição dos Guardiões (${curseStacks}/5):</strong> −${dmgRedPct}% dano aos chefes e +${extraDmgPct}% dano sofrido${hitkillNote}.</span>
+          <span class="gnose-curse-text">${t('gnose.curse.bannerHtml', { stacks: curseStacks, dmgRed: dmgRedPct, extraDmg: extraDmgPct, hitkillNote })}</span>
         </span>
         ${purifyHtml}
       `;
@@ -318,23 +462,30 @@ export class GnoseTab {
       let guardianSealHtml = '';
       const guardian = gs.getBossForTier(tier);
       if (guardian) {
+        const guardianName = getBossName(guardian.id);
         const isTierOpen = gs.isGnoseTierUnlocked(tier);
         const canChallenge = gs.canChallengeBoss(guardian.id);
         if (isTierOpen) {
           const bestTime = gs.getBossBestTimeSec(guardian.id);
-          const bestTimeTag = typeof bestTime === 'number' ? ` • Recorde: ${formatFixed(bestTime, 1)}s` : '';
+          const bestTimeTag = typeof bestTime === 'number'
+            ? t('gnose.guardian.bestTimeTag', { time: formatFixed(bestTime, 1) })
+            : '';
           const isCleanseTarget = cleanseBoss?.id === guardian.id && curseStacks > 0;
           const rematchLabel = isCleanseTarget
-            ? `⚔ Purificar Maldição (${curseStacks}/5)`
-            : '⚔ Relembrar Duelo';
+            ? t('gnose.guardian.purifyLabel', { stacks: curseStacks })
+            : t('gnose.guardian.reliveLabel');
           const rematchTitle = isCleanseTarget
-            ? `Derrote ${guardian.name} para remover todos os acúmulos da Maldição`
+            ? t('gnose.guardian.purifyTitle', { boss: guardianName })
             : guardian.id === 'boss_anubis'
-              ? `Relembrar duelo contra ${guardian.name} sem risco de maldição`
-              : `Relembrar duelo contra ${guardian.name} (derrotas acumulam Maldição até 5/5)`;
+              ? t('gnose.guardian.reliveSafeTitle', { boss: guardianName })
+              : t('gnose.guardian.reliveCurseTitle', { boss: guardianName });
           guardianBadgeHtml = `
             <span class="gnose-guardian-badge defeated">
-              ${iconOrText(guardian.symbol)} ${guardian.name}: SUBJUGADO (×${formatNumber(guardian.faithFervorMult)} Fé/Fervor${bestTimeTag})
+              ${iconOrText(guardian.symbol)} ${t('gnose.guardian.subjugatedBadge', {
+                boss: guardianName,
+                mult: formatNumber(guardian.faithFervorMult),
+                bestTimeTag,
+              })}
             </span>
             <button type="button" class="btn-rematch-guardian${isCleanseTarget ? ' is-cleanse-target' : ''}" data-boss-id="${guardian.id}" title="${rematchTitle}">
               ${rematchLabel}
@@ -343,19 +494,19 @@ export class GnoseTab {
         } else {
           const breakdown = canChallenge ? gs.getBossCombatBreakdown(guardian.id) : null;
           const tierState = breakdown ? bossReadinessTier(breakdown) : '';
-          const readiness = breakdown ? readinessLine(breakdown) : '';
+          const readiness = breakdown ? readinessLine(breakdown, guardian.id) : '';
           const badgeText = breakdown ? bossReadinessBadgeText(breakdown) : '';
           const readinessClass = tierState ? ` readiness-${tierState}` : '';
           const readinessAttr = tierState ? ` data-readiness="${tierState}"` : '';
           guardianSealHtml = `
-            <div class="gnose-tier-seal" role="group" aria-label="Tier bloqueado por ${guardian.name}">
+            <div class="gnose-tier-seal" role="group" aria-label="${t('gnose.guardian.sealAria', { boss: guardianName })}">
               <span class="gnose-seal-chain gnose-seal-chain-left" aria-hidden="true"></span>
               <span class="gnose-seal-chain gnose-seal-chain-right" aria-hidden="true"></span>
               <div class="gnose-tier-seal-content">
                 <span class="gnose-tier-padlock" aria-hidden="true">${icon('lock')}</span>
                 <span class="gnose-guardian-requirement">${guardianRequirement(tier, canChallenge, this.previousTierOwned(tier))}</span>
                 <button type="button" class="btn-challenge-guardian ${canChallenge ? 'ready' : 'locked'}${readinessClass}" data-boss-id="${guardian.id}"${readinessAttr} ${canChallenge ? '' : 'disabled'}>
-                  <span class="gnose-guardian-btn-main">${icon('swords')} <span class="gnose-guardian-label">Desafiar ${guardian.name}</span></span>
+                  <span class="gnose-guardian-btn-main">${icon('swords')} <span class="gnose-guardian-label">${t('gnose.guardian.challengeBtn', { boss: guardianName })}</span></span>
                   <span class="gnose-readiness-pill"${badgeText ? '' : ' hidden'}>${badgeText}</span>
                 </button>
                 <span class="gnose-guardian-readiness"${readinessAttr}>${readiness}</span>
@@ -365,10 +516,14 @@ export class GnoseTab {
         }
       }
 
+      const isTierComplete = unlockedCount >= tierUpgrades.length;
+      const tierBonusText = t(isTierComplete ? TIER_REWARD_KEYS[tier].active : TIER_REWARD_KEYS[tier].goal);
+
       tierHeader.innerHTML = `
-        <span class="gnose-tier-title">${GNOSE_TIER_LABELS[tier]}</span>
+        <span class="gnose-tier-title">${getGnoseTierLabel(tier)}</span>
         <div class="gnose-tier-right">
           ${guardianBadgeHtml}
+          <span class="gnose-tier-bonus${isTierComplete ? ' completed' : ''}">${tierBonusText}</span>
           <span class="gnose-tier-progress">${unlockedCount}/${tierUpgrades.length}</span>
         </div>
       `;
@@ -411,16 +566,17 @@ export class GnoseTab {
         nodeEl.className = `cult-action-card gnose-tree-node ${stateClass}`;
         nodeEl.id = `card-${upg.id}`;
 
+        const costText = t('gnose.node.cost', { cost: formatNumber(upg.cost) });
         const statusBadge = isUnlocked
-          ? `<span class="gnose-node-badge unlocked">ASSIMILADO</span>`
+          ? `<span class="gnose-node-badge unlocked">${t('gnose.node.assimilated')}</span>`
           : !isTierUnlocked
-            ? `<span class="gnose-node-badge locked">${icon('lock')} ${formatNumber(upg.cost)} Gnose</span>`
-            : `<span class="gnose-node-badge cost">${formatNumber(upg.cost)} Gnose</span>`;
+            ? `<span class="gnose-node-badge locked">${icon('lock')} ${costText}</span>`
+            : `<span class="gnose-node-badge cost">${costText}</span>`;
 
         nodeEl.innerHTML = `
           <div class="gnose-node-body">
-            <p class="gnose-node-title">${upg.name}</p>
-            <p class="gnose-node-effect">${upg.effectText}</p>
+            <p class="gnose-node-title">${getGnoseUpgradeName(upg.id)}</p>
+            <p class="gnose-node-effect">${getGnoseUpgradeEffectText(upg.id)}</p>
           </div>
           <div class="gnose-node-footer">
             ${statusBadge}
@@ -463,6 +619,165 @@ export class GnoseTab {
       this.treeContainerEl!.appendChild(tierSection);
     });
 
+    const totalNodes = GNOSE_UPGRADES.length;
+    const totalOwned = GNOSE_UPGRADES.filter((u) => gs.hasGnoseUpgrade(u.id)).length;
+    const demiurgeDefeated = gs.defeatedBosses.has('boss_demiurge');
+    const allGuardiansDefeated = GNOSE_BOSSES.every((b) => gs.defeatedBosses.has(b.id));
+    const endgameReady = totalOwned >= totalNodes && allGuardiansDefeated && !demiurgeDefeated;
+    const missingNodes = totalNodes - totalOwned;
+
+    const endgameBar = document.createElement('div');
+    endgameBar.className = `gnose-endgame-boss-bar${demiurgeDefeated ? ' defeated' : endgameReady ? ' ready' : ''}`;
+    const endgameStatus = demiurgeDefeated
+      ? t('gnose.endgame.defeated')
+      : endgameReady
+        ? t('gnose.endgame.ready', { total: totalNodes })
+        : t('gnose.endgame.locked', { total: totalNodes });
+    const endgameRight = demiurgeDefeated
+      ? t('gnose.endgame.rightDefeated')
+      : endgameReady
+        ? t('gnose.endgame.rightReady')
+        : `${icon('lock')} ${t(missingNodes === 1 ? 'gnose.endgame.missingOne' : 'gnose.endgame.missingMany', { count: missingNodes })}`;
+    endgameBar.innerHTML = `
+      <div class="gnose-endgame-info">
+        <span class="gnose-endgame-title">${icon('orb')} ${t('gnose.endgame.title', { owned: totalOwned, total: totalNodes })}</span>
+        <span class="gnose-endgame-desc">${endgameStatus}</span>
+      </div>
+      <div class="gnose-endgame-action">
+        <span class="gnose-endgame-lock-hint">${endgameRight}</span>
+      </div>
+    `;
+    this.treeContainerEl.appendChild(endgameBar);
+
+    this.pantheonDetailEl = null;
+    this.pantheonRecordsEl = null;
+    this.pantheonRushBtnEl = null;
+    this.pantheonConsecrateBtnEl = null;
+    this.lastRenderedPantheonSig = this.getPantheonSig();
+
+    const showPantheon =
+      gs.isCampaignComplete() || gs.activeHerald !== null || gs.pendingHeraldEntitle !== null;
+    if (showPantheon) {
+      const panel = document.createElement('section');
+      panel.id = 'gnose-pantheon-panel';
+      panel.className = `gnose-pantheon-panel${gs.activeHerald ? ' has-herald' : ''}${gs.pendingHeraldEntitle ? ' has-pending' : ''}`;
+
+      const activeHerald = gs.activeHerald;
+      const pending = gs.pendingHeraldEntitle;
+      const heraldBodyHtml = activeHerald
+        ? `
+          <div class="gnose-pantheon-herald-card">
+            <span class="gnose-pantheon-herald-icon" aria-hidden="true">${icon(getHeraldSymbol(activeHerald.id))}</span>
+            <div class="gnose-pantheon-herald-copy">
+              <div class="gnose-pantheon-herald-head">
+                <strong class="gnose-pantheon-herald-name">${getHeraldName(activeHerald.id)}</strong>
+                <span class="gnose-pantheon-herald-epithet">${getHeraldEpithet(activeHerald.id)}</span>
+              </div>
+              <p class="gnose-pantheon-herald-detail" id="gnose-pantheon-detail">${formatActiveHeraldDetail(activeHerald, gs)}</p>
+            </div>
+          </div>
+        `
+        : `
+          <div class="gnose-pantheon-empty">
+            <span class="gnose-pantheon-herald-icon is-empty" aria-hidden="true">${icon('crown')}</span>
+            <div class="gnose-pantheon-herald-copy">
+              <strong class="gnose-pantheon-herald-name">${t('gnose.pantheon.emptyTitle')}</strong>
+              <p class="gnose-pantheon-herald-detail">${t('gnose.pantheon.emptyDesc')}</p>
+            </div>
+          </div>
+        `;
+
+      const consecrateBtnHtml = pending
+        ? `<button type="button" id="btn-gnose-consecrate-herald" class="btn-gnose-consecrate-herald">
+            ${icon('crown')} <span>${t('gnose.pantheon.consecrateBtn', { parries: formatNumber(pending.parries) })}</span>
+          </button>`
+        : '';
+
+      panel.innerHTML = `
+        <div class="gnose-pantheon-header">
+          <span class="gnose-pantheon-title">${icon('crown')} ${t('gnose.pantheon.title')}</span>
+          <span class="gnose-pantheon-records" id="gnose-pantheon-records">${this.formatPantheonRecordsText()}</span>
+        </div>
+        <div class="gnose-pantheon-body">
+          ${heraldBodyHtml}
+          <div class="gnose-pantheon-actions">
+            ${consecrateBtnHtml}
+            <button type="button" id="btn-gnose-start-rush" class="btn-gnose-start-rush" title="${t('gnose.pantheon.startRushTitle')}">
+              ${icon('swords')} <span>${t('gnose.pantheon.startRushBtn')}</span>
+            </button>
+          </div>
+        </div>
+      `;
+
+      this.pantheonDetailEl = panel.querySelector<HTMLElement>('#gnose-pantheon-detail');
+      this.pantheonRecordsEl = panel.querySelector<HTMLElement>('#gnose-pantheon-records');
+      this.pantheonRushBtnEl = panel.querySelector<HTMLButtonElement>('#btn-gnose-start-rush');
+      this.pantheonConsecrateBtnEl = panel.querySelector<HTMLButtonElement>(
+        '#btn-gnose-consecrate-herald'
+      );
+
+      this.pantheonRushBtnEl?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!e.isTrusted) return;
+        this.bossBattleModal.openBossRush();
+      });
+
+      this.pantheonConsecrateBtnEl?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!e.isTrusted) return;
+        this.heraldModal.open();
+      });
+
+      this.treeContainerEl.appendChild(panel);
+      this.updatePantheonLiveUI();
+    }
+  }
+
+  private getPantheonSig(): string {
+    const gs = this.options.gameState;
+    const visible =
+      gs.isCampaignComplete() || gs.activeHerald !== null || gs.pendingHeraldEntitle !== null
+        ? '1'
+        : '0';
+    const heraldSig = gs.activeHerald ? JSON.stringify(gs.activeHerald) : 'none';
+    const pendingSig = gs.pendingHeraldEntitle
+      ? `${gs.pendingHeraldEntitle.parries}:${Math.round(gs.pendingHeraldEntitle.durationSec)}`
+      : 'none';
+    return `${getLocale()}:${visible}:${heraldSig}:${pendingSig}`;
+  }
+
+  private formatPantheonRecordsText(): string {
+    const gs = this.options.gameState;
+    const timeStr =
+      typeof gs.bestBossRushTimeSec === 'number'
+        ? t('gnose.pantheon.timeSec', { sec: formatFixed(gs.bestBossRushTimeSec, 1) })
+        : t('gnose.pantheon.noTime');
+    return t('gnose.pantheon.records', {
+      time: timeStr,
+      parries: formatNumber(gs.bestBossRushParries),
+    });
+  }
+
+  private updatePantheonLiveUI(): void {
+    const gs = this.options.gameState;
+    if (this.pantheonDetailEl && gs.activeHerald) {
+      this.setText(this.pantheonDetailEl, formatActiveHeraldDetail(gs.activeHerald, gs));
+    }
+    if (this.pantheonRecordsEl) {
+      this.setText(this.pantheonRecordsEl, this.formatPantheonRecordsText());
+    }
+    if (this.pantheonRushBtnEl) {
+      const disabled = !gs.canStartBossRush() || this.bossBattleModal.isOpen();
+      if (this.pantheonRushBtnEl.disabled !== disabled) {
+        this.pantheonRushBtnEl.disabled = disabled;
+      }
+    }
+    if (this.pantheonConsecrateBtnEl) {
+      const disabled = !gs.pendingHeraldEntitle || this.bossBattleModal.isOpen();
+      if (this.pantheonConsecrateBtnEl.disabled !== disabled) {
+        this.pantheonConsecrateBtnEl.disabled = disabled;
+      }
+    }
   }
 
   public updateUI(): void {
@@ -481,15 +796,33 @@ export class GnoseTab {
       if (this.btnGnoseResetEl.disabled !== (toGet <= 0)) this.btnGnoseResetEl.disabled = toGet <= 0;
     }
 
+    if (this.gnoseAvailableValEl) {
+      this.setText(this.gnoseAvailableValEl, formatNumber(gs.gnosePoints));
+    }
     if (this.gnoseBalanceValEl) {
       this.setText(this.gnoseBalanceValEl, formatNumber(gs.totalGnoseEarned));
     }
     const multiplier = gs.getTotalGnosePassiveMultiplier();
+    const nextMultiplier = toGet > 0
+      ? calculateTotalGnoseMultiplier(gs.totalGnoseEarned + toGet)
+      : multiplier;
+    const curMultText = `×${formatNumber(multiplier)}`;
+    const nextMultText = `×${formatNumber(nextMultiplier)}`;
     if (this.gnosePassiveMultValEl) {
-      this.setText(this.gnosePassiveMultValEl, `×${formatNumber(multiplier)}`);
+      this.setText(
+        this.gnosePassiveMultValEl,
+        toGet > 0 && nextMultText !== curMultText ? `${curMultText} → ${nextMultText}` : curMultText
+      );
     }
     if (this.gnoseProductionHintEl) {
-      this.setText(this.gnoseProductionHintEl, `A Gnose total obtida concede ×${formatNumber(multiplier)} (+${formatNumber((multiplier - 1) * 100)}%) à Fé por clique, Fé/s e Fervor/s. Gastar Gnose não reduz o bônus.`);
+      const baseHint = t('gnose.productionHint.base', {
+        mult: curMultText,
+        pct: formatNumber((multiplier - 1) * 100),
+      });
+      const firstRunTip = gs.totalGnoseEarned === 0
+        ? t('gnose.productionHint.firstRun')
+        : '';
+      this.setText(this.gnoseProductionHintEl, baseHint + firstRunTip);
     }
 
     if (this.confirmToggleEl) {
@@ -501,12 +834,17 @@ export class GnoseTab {
       }
     }
 
-    // Re-render curse banner and purify actions whenever curse state changes externally (e.g. Demiurge loss or save load)
-    const curseSig = `${gs.getBossCurseStacks()}:${gs.bossCurseBossId ?? ''}`;
-    if (this.treeContainerEl && curseSig !== this.lastRenderedCurseSig) {
+    // Re-render curse banner, Pantheon bar, and purify actions whenever curse/herald/pending/locale changes
+    const curseSig = `${getLocale()}:${gs.getBossCurseStacks()}:${gs.bossCurseBossId ?? ''}`;
+    const pantheonSig = this.getPantheonSig();
+    if (
+      this.treeContainerEl &&
+      (curseSig !== this.lastRenderedCurseSig || pantheonSig !== this.lastRenderedPantheonSig)
+    ) {
       this.renderTree();
     }
 
+    this.updatePantheonLiveUI();
     this.updateNodeStates();
   }
 
@@ -580,7 +918,7 @@ export class GnoseTab {
       }
 
       this.setText(reqEl, guardianRequirement(boss.unlocksTier, canChallenge, this.previousTierOwned(boss.unlocksTier)));
-      this.setText(readinessEl, breakdown ? readinessLine(breakdown) : '');
+      this.setText(readinessEl, breakdown ? readinessLine(breakdown, boss.id) : '');
     }
   }
 

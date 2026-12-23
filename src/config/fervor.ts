@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import type { FervorUpgrade } from '../types.js';
 
 export const BASE_FERVOR_RATE = 1.0;
@@ -65,5 +66,58 @@ export const initialFervorUpgrades: FervorUpgrade[] = [
   }
 ];
 
-export { getFervorUpgradeMultiplier } from '../systems/calculations.js';
+const FERVOR_KEY_MAP = {
+  fu_prod: {
+    name: 'core.fervor.fu_prod.name',
+    desc: 'core.fervor.fu_prod.desc',
+    lore: 'core.fervor.fu_prod.lore',
+  },
+  fu_effect: {
+    name: 'core.fervor.fu_effect.name',
+    desc: 'core.fervor.fu_effect.desc',
+    lore: 'core.fervor.fu_effect.lore',
+  },
+  fu_click: {
+    name: 'core.fervor.fu_click.name',
+    desc: 'core.fervor.fu_click.desc',
+    lore: 'core.fervor.fu_click.lore',
+  },
+  fu_followers: {
+    name: 'core.fervor.fu_followers.name',
+    desc: 'core.fervor.fu_followers.desc',
+    lore: 'core.fervor.fu_followers.lore',
+  },
+  fu_synergy: {
+    name: 'core.fervor.fu_synergy.name',
+    desc: 'core.fervor.fu_synergy.desc',
+    lore: 'core.fervor.fu_synergy.lore',
+  },
+  fu_relics: {
+    name: 'core.fervor.fu_relics.name',
+    desc: 'core.fervor.fu_relics.desc',
+    lore: 'core.fervor.fu_relics.lore',
+  },
+} as const;
 
+type FervorUpgradeId = keyof typeof FERVOR_KEY_MAP;
+
+function isKnownFervorUpgradeId(id: string): id is FervorUpgradeId {
+  return Object.prototype.hasOwnProperty.call(FERVOR_KEY_MAP, id);
+}
+
+export function getFervorUpgradeName(id: string): string {
+  if (isKnownFervorUpgradeId(id)) return t(FERVOR_KEY_MAP[id].name);
+  return initialFervorUpgrades.find((u) => u.id === id)?.name ?? id;
+}
+
+export function getFervorUpgradeDesc(id: string): string {
+  if (isKnownFervorUpgradeId(id)) return t(FERVOR_KEY_MAP[id].desc);
+  return initialFervorUpgrades.find((u) => u.id === id)?.desc ?? '';
+}
+
+export function getFervorUpgradeLore(id: string): string {
+  if (isKnownFervorUpgradeId(id)) return t(FERVOR_KEY_MAP[id].lore);
+  return initialFervorUpgrades.find((u) => u.id === id)?.lore ?? '';
+}
+
+export { getFervorUpgradeMultiplier } from '../systems/calculations.js';

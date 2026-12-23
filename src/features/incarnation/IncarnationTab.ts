@@ -1,12 +1,17 @@
 import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { NotificationManager } from '../../systems/notifications.js';
-import { INCARNATION_STAGES, BLESSING_SECONDS_PER_PRESS } from '../../config/incarnation.js';
+import {
+  INCARNATION_STAGES,
+  BLESSING_SECONDS_PER_PRESS,
+  getIncarnationStageName,
+} from '../../config/incarnation.js';
 import { formatNumber } from '../../systems/calculations.js';
 import { IncarnationAltar } from './IncarnationAltar.js';
 import { setText } from '../../ui/dom.js';
 import { AutomationToggle } from '../../ui/AutomationToggle.js';
 import { events, GameEvents } from '../../core/EventBus.js';
+import { t } from '../../i18n/index.js';
 
 export interface IncarnationTabOptions {
   gameState: GameStateManager;
@@ -100,7 +105,11 @@ export class IncarnationTab {
     }
 
     if (this.options.spawnFloatingText) {
-      this.options.spawnFloatingText(clientX, clientY, `+${BLESSING_SECONDS_PER_PRESS}s BÊNÇÃO 2×!`);
+      this.options.spawnFloatingText(
+        clientX,
+        clientY,
+        t('core.incarnation.floatingBlessing', { seconds: BLESSING_SECONDS_PER_PRESS })
+      );
     }
 
     this.updateBlessingBar();
@@ -136,7 +145,12 @@ export class IncarnationTab {
     }
 
     const isActive = boostSec > 0;
-    setText(this.blessingStatusEl, isActive ? `Ativa · ${Math.ceil(boostSec)}s / ${maxCap}s` : 'Inativa');
+    setText(
+      this.blessingStatusEl,
+      isActive
+        ? t('core.incarnation.blessingActive', { current: Math.ceil(boostSec), max: maxCap })
+        : t('core.incarnation.blessingInactive')
+    );
     if (this.blessingPanelEl && this.blessingPanelEl.classList.contains('active') !== isActive) {
       this.blessingPanelEl.classList.toggle('active', isActive);
     }
@@ -151,11 +165,13 @@ export class IncarnationTab {
       this.options.triggerHaptic([20, 30, 40]);
       this.options.audio.playChime();
       this.altar?.evolveToStage(nextStage.stage);
+      const stageName = getIncarnationStageName(nextStage.stage);
+      const stageMult = formatNumber(this.options.gameState.getIncarnationStageMultiplier(nextStage.stage));
       this.options.notifications.showCustomPopup(
-        'A ENCARNAÇÃO RENASCE',
-        `A Encarnação renasceu como ${nextStage.name}! Fervor/s multiplicado por ${formatNumber(this.options.gameState.getIncarnationStageMultiplier(nextStage.stage))}x.`,
+        t('core.incarnation.evolvePopupTitle'),
+        t('core.incarnation.evolvePopupDesc', { name: stageName, mult: stageMult }),
         'crown',
-        'EVOLUÇÃO'
+        t('core.incarnation.evolvePopupBadge')
       );
       this.updateUI();
       this.options.onIncarnationEvolved?.(this.options.gameState.incarnationStage);
@@ -168,35 +184,48 @@ export class IncarnationTab {
     const currentStage = INCARNATION_STAGES.find((s) => s.stage === stage);
     const nextStage = INCARNATION_STAGES.find((s) => s.stage === stage + 1);
 
-    if (this.altar && this.altar.getCurrentStage() !== stage) this.altar.setStage(stage, true);
+    if (this.altar) {
+      if (this.altar.getCurrentStage() !== stage) this.altar.setStage(stage, true);
+      else this.altar.refreshLocale();
+    }
 
-    setText(this.stageBadgeEl, currentStage?.name ?? 'Encarnação');
-    setText(this.stageEffectEl, currentStage ? `Fervor/s ×${formatNumber(this.options.gameState.getIncarnationStageMultiplier())}` : '');
+    setText(
+      this.stageBadgeEl,
+      currentStage ? getIncarnationStageName(currentStage.stage) : t('core.incarnation.fallbackName')
+    );
+    setText(
+      this.stageEffectEl,
+      currentStage
+        ? t('core.incarnation.stageEffect', { mult: formatNumber(this.options.gameState.getIncarnationStageMultiplier()) })
+        : ''
+    );
     const incFollowerMult = this.options.gameState.getEffectiveIncarnationFollowerMultiplier();
     setText(this.rateBadgeEl, `x${formatNumber(incFollowerMult)}`);
 
     if (this.btnUpgradeEl && this.upgradeTitleEl && this.upgradeCostValEl) {
       if (nextStage) {
         const stageCost = this.options.gameState.getIncarnationStageCost(nextStage);
-        setText(this.upgradeTitleEl, 'EVOLUIR');
+        setText(this.upgradeTitleEl, t('core.incarnation.evolve'));
         if (this.upgradeBenefitEl) {
+          const mult = formatNumber(this.options.gameState.getIncarnationStageMultiplier(nextStage.stage));
           setText(
             this.upgradeBenefitEl,
-            `${formatNumber(this.options.gameState.getIncarnationStageMultiplier(nextStage.stage))}x Fervor/s`
-              + (nextStage.stage === 5 ? ' · Disponível antes do duelo com Caos Primordial' : '')
+            nextStage.stage === 5
+              ? t('core.incarnation.nextBenefitSolar', { mult })
+              : t('core.incarnation.nextBenefit', { mult })
           );
           if (this.upgradeBenefitEl.style.display !== 'block') this.upgradeBenefitEl.style.display = 'block';
         }
-        setText(this.upgradeCostValEl, `${formatNumber(stageCost)} Fé`);
+        setText(this.upgradeCostValEl, t('core.common.faithCost', { amount: formatNumber(stageCost) }));
         const disabled = !this.options.gameState.canAccessIncarnationStage(nextStage.stage) || this.options.gameState.faithPoints < stageCost;
         if (this.btnUpgradeEl.disabled !== disabled) this.btnUpgradeEl.disabled = disabled;
       } else {
-        setText(this.upgradeTitleEl, 'ENCARNAÇÃO MÁXIMA');
+        setText(this.upgradeTitleEl, t('core.incarnation.maxTitle'));
         if (this.upgradeBenefitEl) {
-          setText(this.upgradeBenefitEl, 'Ápice Atingido');
+          setText(this.upgradeBenefitEl, t('core.incarnation.maxBenefit'));
           if (this.upgradeBenefitEl.style.display !== 'block') this.upgradeBenefitEl.style.display = 'block';
         }
-        setText(this.upgradeCostValEl, 'MÁX');
+        setText(this.upgradeCostValEl, t('core.incarnation.maxCost'));
         if (!this.btnUpgradeEl.disabled) this.btnUpgradeEl.disabled = true;
       }
     }

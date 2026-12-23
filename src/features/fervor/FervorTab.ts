@@ -5,7 +5,9 @@ import { GameStateManager } from '../../core/GameState.js';
 import { AudioManager } from '../../systems/audio.js';
 import { FervorUpgrade } from '../../types.js';
 import { DISPLAY_CONFIG } from '../../config/display.js';
+import { getFervorUpgradeName } from '../../config/fervor.js';
 import { formatNumber } from '../../systems/calculations.js';
+import { getLocale, t } from '../../i18n/index.js';
 
 export interface FervorTabOptions {
   gameState: GameStateManager;
@@ -77,7 +79,7 @@ export class FervorTab {
   }
 
   private computeStructureKey(phoenixUnlocked: boolean): string {
-    let key = DISPLAY_CONFIG.showEmojisAndSymbols ? '1' : '0';
+    let key = `${getLocale()}:${DISPLAY_CONFIG.showEmojisAndSymbols ? '1' : '0'}`;
     const upgrades = this.options.gameState.fervorUpgrades;
     for (let i = 0; i < upgrades.length; i++) {
       const upg = upgrades[i];
@@ -129,15 +131,15 @@ export class FervorTab {
         <div class="card-header-row">
           <div class="card-title-group">
             ${symbolHtml}
-            <span class="card-name">${upg.name}</span>
+            <span class="card-name">${getFervorUpgradeName(upg.id)}</span>
             ${hotkeyHtml}
           </div>
           <span class="fervor-mult-tag">${this.multText(upg, count, followersCount)}</span>
         </div>
         <div class="card-footer-row">
           <div class="cost-tag" style="font-weight: 800;">
-            <span>CUSTO:</span>
-            <span>${formatNumber(cost)} Fervor</span>
+            <span>${t('core.common.costLabel')}</span>
+            <span>${t('core.common.fervorCost', { amount: formatNumber(cost) })}</span>
           </div>
           <div class="card-click-prompt">
             <span class="card-click-hint">${this.purchaseHint(count, bulkEnabled)}</span>
@@ -171,7 +173,7 @@ export class FervorTab {
       const shouldHide = mult <= 1;
       if (resonance.hidden !== shouldHide) resonance.hidden = shouldHide;
       if (!shouldHide) {
-        setText(resonance, `Ressonância da Gnose: seu pico de Fervor rende ×${formatNumber(mult)} Fé`);
+        setText(resonance, t('core.fervor.gnosisResonance', { mult: formatNumber(mult) }));
       }
     }
     this.automation.update();
@@ -200,7 +202,7 @@ export class FervorTab {
         setText(refs.multTagEl, this.multText(upg, count, followersCount));
       }
       if (refs.costValEl) {
-        setText(refs.costValEl, `${formatNumber(cost)} Fervor`);
+        setText(refs.costValEl, t('core.common.fervorCost', { amount: formatNumber(cost) }));
       }
     }
   }
@@ -225,7 +227,9 @@ export class FervorTab {
   }
 
   private purchaseHint(count: number, bulkEnabled = this.isBulkEnabled()): string {
-    return bulkEnabled ? `MELHORAR MÁXIMO (${formatNumber(count)})` : 'MELHORAR';
+    return bulkEnabled
+      ? t('core.fervor.upgradeMax', { count: formatNumber(count) })
+      : t('core.fervor.upgradeOne');
   }
 
   public setHudVisibility(unlocked: boolean): void {

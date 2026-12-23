@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 export interface IncarnationStage {
   stage: number;
   name: string;
@@ -67,3 +69,63 @@ export const INCARNATION_STAGES: IncarnationStage[] = [
     multiplier: 1e15
   }
 ];
+
+const STAGE_KEY_MAP = {
+  1: {
+    name: 'core.incarnation.stage1.name',
+    title: 'core.incarnation.stage1.title',
+    desc: 'core.incarnation.stage1.desc',
+    lore: 'core.incarnation.stage1.lore',
+  },
+  2: {
+    name: 'core.incarnation.stage2.name',
+    title: 'core.incarnation.stage2.title',
+    desc: 'core.incarnation.stage2.desc',
+    lore: 'core.incarnation.stage2.lore',
+  },
+  3: {
+    name: 'core.incarnation.stage3.name',
+    title: 'core.incarnation.stage3.title',
+    desc: 'core.incarnation.stage3.desc',
+    lore: 'core.incarnation.stage3.lore',
+  },
+  4: {
+    name: 'core.incarnation.stage4.name',
+    title: 'core.incarnation.stage4.title',
+    desc: 'core.incarnation.stage4.desc',
+    lore: 'core.incarnation.stage4.lore',
+  },
+  5: {
+    name: 'core.incarnation.stage5.name',
+    title: 'core.incarnation.stage5.title',
+    desc: 'core.incarnation.stage5.desc',
+    lore: 'core.incarnation.stage5.lore',
+  },
+} as const;
+
+type StageKey = keyof typeof STAGE_KEY_MAP;
+
+function isKnownStage(stage: number): stage is StageKey {
+  return Object.prototype.hasOwnProperty.call(STAGE_KEY_MAP, stage);
+}
+
+export function getIncarnationStageName(stage: number): string {
+  if (isKnownStage(stage)) return t(STAGE_KEY_MAP[stage].name);
+  return INCARNATION_STAGES.find((s) => s.stage === stage)?.name ?? t('core.incarnation.fallbackName');
+}
+
+export function getIncarnationStageTitle(stage: number): string {
+  if (isKnownStage(stage)) return t(STAGE_KEY_MAP[stage].title);
+  return INCARNATION_STAGES.find((s) => s.stage === stage)?.title ?? '';
+}
+
+export function getIncarnationStageDesc(stage: number): string {
+  if (isKnownStage(stage)) return t(STAGE_KEY_MAP[stage].desc);
+  return INCARNATION_STAGES.find((s) => s.stage === stage)?.desc ?? '';
+}
+
+export function getIncarnationStageLore(stage: number): string {
+  if (isKnownStage(stage)) return t(STAGE_KEY_MAP[stage].lore);
+  return INCARNATION_STAGES.find((s) => s.stage === stage)?.lore ?? '';
+}
+

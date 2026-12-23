@@ -1,8 +1,20 @@
 import type { GameStateManager } from '../core/GameState.js';
 import { GNOSE_UPGRADES } from '../config/gnose.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 
 export const DEMIURGE_RESOURCES = ['faith', 'followers', 'fervor', 'relics', 'gnose'] as const;
-export const DEMIURGE_LABELS = ['Fé', 'Fiéis', 'Fervor', 'Fragmentos', 'Gnose'];
+export const DEMIURGE_LABEL_KEYS: readonly TranslationKey[] = [
+  'finale.demiurge.target.faith',
+  'finale.demiurge.target.faithful',
+  'finale.demiurge.target.fervor',
+  'finale.demiurge.target.fragments',
+  'finale.demiurge.target.gnosis',
+] as const;
+
+export function getDemiurgeTargetLabel(target: number): string {
+  const key = DEMIURGE_LABEL_KEYS[target];
+  return key ? t(key) : '';
+}
 export interface DemiurgeState {
   phase: 'dormant' | 'announced' | 'walking' | 'draining' | 'approaching' | 'fighting' | 'dying' | 'defeated' | 'lost';
   target: number;

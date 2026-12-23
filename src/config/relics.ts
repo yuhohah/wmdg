@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import { formatNumber } from '../systems/numberFormat.js';
 import type { RelicUpgrade } from '../types.js';
 
@@ -16,7 +17,7 @@ export const initialRelicUpgrades: RelicUpgrade[] = [
     cost: 200,
     level: 0,
     maxLevel: 20,
-    effectText: (level) => `+${formatNumber(level * 20)}% Fé/s`
+    effectText: (level) => t('core.relics.relic_cornucopia.effect', { pct: formatNumber(level * 20) })
   },
   {
     id: 'relic_torch',
@@ -27,18 +28,19 @@ export const initialRelicUpgrades: RelicUpgrade[] = [
     cost: 500,
     level: 0,
     maxLevel: 20,
-    effectText: (level) => `+${formatNumber(level * 20)}% Fervor/s`
+    effectText: (level) => t('core.relics.relic_torch.effect', { pct: formatNumber(level * 20) })
   },
   {
     id: 'relic_phoenix',
     name: 'Pena Solar de Fênix',
-    desc: 'Multiplica o Fervor/s por 1.5e0 e revela o Rito de Fervor que multiplica os Fragmentos de cada Transmutação.',
+    desc: 'Multiplica o Fervor/s por 1,5× e revela o Rito de Fervor "Ganho de Fragmentos", que multiplica os Fragmentos obtidos em cada Transmutação.',
     lore: 'A cada renascimento solar, a ave mitológica deixa para trás relíquias purificadas em chamas eternas.',
     icon: '',
     cost: 750,
     level: 0,
     maxLevel: 1,
-    effectText: (level) => level >= 1 ? 'Fervor/s x1,5 • Rito que multiplica os Fragmentos revelado no Fervor' : 'Fervor/s x1,5 e revela o Rito que multiplica os Fragmentos'
+    effectText: (level) =>
+      t(level >= 1 ? 'core.relics.relic_phoenix.effectOwned' : 'core.relics.relic_phoenix.effectUnowned')
   },
   {
     id: 'relic_caduceus',
@@ -49,7 +51,7 @@ export const initialRelicUpgrades: RelicUpgrade[] = [
     cost: 1500,
     level: 0,
     maxLevel: 5,
-    effectText: (level) => `Custo dos Fiéis escala ${level * 5}% mais devagar`
+    effectText: (level) => t('core.relics.relic_caduceus.effect', { pct: level * 5 })
   },
   {
     id: 'relic_draupnir',
@@ -60,12 +62,13 @@ export const initialRelicUpgrades: RelicUpgrade[] = [
     cost: 2000,
     level: 0,
     maxLevel: 1,
-    effectText: (level) => level >= 1 ? '+5% da Transmutação por segundo, sem gastar Fé' : 'Rende 5% da Transmutação por segundo'
+    effectText: (level) =>
+      t(level >= 1 ? 'core.relics.relic_draupnir.effectOwned' : 'core.relics.relic_draupnir.effectUnowned')
   },
   {
     id: 'relic_ark',
     name: 'Arca da Aliança Cósmica',
-    desc: 'Seus Fragmentos multiplicam sua Fé/s.',
+    desc: 'O maior saldo de Fragmentos alcançado neste ciclo multiplica sua Fé/s.',
     lore: 'Revestida em ouro sagrado e querubins celestiais, a arca manifesta o poder direto da Esfera no templo.',
     icon: '',
     cost: 15000,
@@ -73,7 +76,62 @@ export const initialRelicUpgrades: RelicUpgrade[] = [
     maxLevel: 4,
     effectText: (level, relicPoints = 0) => {
       const mult = level > 0 ? Math.pow(Math.log10(Math.max(0, relicPoints) + 1) + 1, level * 1.2) : 1.0;
-      return `Fragmentos multiplicam Fé/s • Atualmente x${formatNumber(mult)}`;
+      return t('core.relics.relic_ark.effect', { mult: formatNumber(mult) });
     }
   }
 ];
+
+const RELIC_KEY_MAP = {
+  relic_cornucopia: {
+    name: 'core.relics.relic_cornucopia.name',
+    desc: 'core.relics.relic_cornucopia.desc',
+    lore: 'core.relics.relic_cornucopia.lore',
+  },
+  relic_torch: {
+    name: 'core.relics.relic_torch.name',
+    desc: 'core.relics.relic_torch.desc',
+    lore: 'core.relics.relic_torch.lore',
+  },
+  relic_phoenix: {
+    name: 'core.relics.relic_phoenix.name',
+    desc: 'core.relics.relic_phoenix.desc',
+    lore: 'core.relics.relic_phoenix.lore',
+  },
+  relic_caduceus: {
+    name: 'core.relics.relic_caduceus.name',
+    desc: 'core.relics.relic_caduceus.desc',
+    lore: 'core.relics.relic_caduceus.lore',
+  },
+  relic_draupnir: {
+    name: 'core.relics.relic_draupnir.name',
+    desc: 'core.relics.relic_draupnir.desc',
+    lore: 'core.relics.relic_draupnir.lore',
+  },
+  relic_ark: {
+    name: 'core.relics.relic_ark.name',
+    desc: 'core.relics.relic_ark.desc',
+    lore: 'core.relics.relic_ark.lore',
+  },
+} as const;
+
+type RelicId = keyof typeof RELIC_KEY_MAP;
+
+function isKnownRelicId(id: string): id is RelicId {
+  return Object.prototype.hasOwnProperty.call(RELIC_KEY_MAP, id);
+}
+
+export function getRelicName(id: string): string {
+  if (isKnownRelicId(id)) return t(RELIC_KEY_MAP[id].name);
+  return initialRelicUpgrades.find((r) => r.id === id)?.name ?? id;
+}
+
+export function getRelicDesc(id: string): string {
+  if (isKnownRelicId(id)) return t(RELIC_KEY_MAP[id].desc);
+  return initialRelicUpgrades.find((r) => r.id === id)?.desc ?? '';
+}
+
+export function getRelicLore(id: string): string {
+  if (isKnownRelicId(id)) return t(RELIC_KEY_MAP[id].lore);
+  return initialRelicUpgrades.find((r) => r.id === id)?.lore ?? '';
+}
+

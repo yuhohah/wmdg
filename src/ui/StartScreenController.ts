@@ -1,5 +1,6 @@
 import { events, GameEvents } from '../core/EventBus.js';
 import type { GameStateManager } from '../core/GameState.js';
+import { getLocale, setLocale } from '../i18n/index.js';
 import { SphereVisual } from '../features/sphere/SphereVisual.js';
 import type { AudioManager } from '../systems/audio.js';
 
@@ -16,7 +17,26 @@ export function bindStartScreen(options: StartScreenControllerOptions): void {
   const startScreen = document.getElementById('start-screen');
   const gameplayScreen = document.getElementById('gameplay-screen');
   const startSphereHost = document.getElementById('start-sphere');
+  const startLocalePt = document.getElementById('start-locale-pt') as HTMLButtonElement | null;
+  const startLocaleEn = document.getElementById('start-locale-en') as HTMLButtonElement | null;
   const startSphere = startSphereHost ? new SphereVisual(startSphereHost) : null;
+
+  const syncStartLocale = () => {
+    const isEn = getLocale() === 'en';
+    if (startLocalePt) {
+      startLocalePt.classList.toggle('active', !isEn);
+      startLocalePt.setAttribute('aria-pressed', String(!isEn));
+    }
+    if (startLocaleEn) {
+      startLocaleEn.classList.toggle('active', isEn);
+      startLocaleEn.setAttribute('aria-pressed', String(isEn));
+    }
+  };
+  syncStartLocale();
+  const stopSyncStartLocale = events.on(GameEvents.LOCALE_CHANGED, syncStartLocale);
+
+  startLocalePt?.addEventListener('click', () => setLocale('pt-BR'));
+  startLocaleEn?.addEventListener('click', () => setLocale('en'));
 
   const syncStartSphere = () =>
     startSphere?.setProgress(
@@ -28,6 +48,7 @@ export function bindStartScreen(options: StartScreenControllerOptions): void {
 
   playBtn?.addEventListener('click', () => {
     stopSyncStartSphere();
+    stopSyncStartLocale();
     startSphere?.destroy();
     gameState.startGameClock();
     onStartPlay();

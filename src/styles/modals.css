@@ -189,6 +189,12 @@
   color: var(--gold-accent);
 }
 
+.start-locale-switcher {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
 .settings-modal-footer {
   display: flex;
   justify-content: flex-end;
